@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { contactsService } from '@/lib/contactsService';
-import { X, UploadCloud, FileSpreadsheet, CheckCircle2, AlertCircle, Download, HelpCircle } from 'lucide-react';
+import { X, UploadCloud, FileSpreadsheet, CheckCircle2, AlertCircle, Download, HelpCircle, Trash2 } from 'lucide-react';
 
 interface CsvImportModalProps {
   isOpen: boolean;
@@ -54,6 +54,15 @@ export default function CsvImportModal({
       alert('Chyba při zpracování: ' + err.message);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleClearBadImports = () => {
+    if (confirm('Chcete odstranit všechny naimportované kontakty z předchozího pokusu?')) {
+      const removed = contactsService.clearImportedContacts();
+      alert(`Bylo vymazáno ${removed} naimportovaných záznamů. Databáze je vyčištěna.`);
+      onImportSuccess();
+      setImportResult(null);
     }
   };
 
@@ -200,22 +209,34 @@ export default function CsvImportModal({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-end gap-2">
+        <div className="px-6 py-4 bg-gray-50 border-t border-gray-200 flex items-center justify-between gap-2">
           <button
             type="button"
-            onClick={onClose}
-            className="px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200 rounded-xl transition"
+            onClick={handleClearBadImports}
+            className="px-3 py-1.5 text-xs font-semibold text-red-600 hover:text-red-700 hover:bg-red-50 rounded-lg transition flex items-center gap-1.5 border border-red-200"
+            title="Smaže záznamy z nepovedeného importu"
           >
-            Zavřít
+            <Trash2 className="w-3.5 h-3.5" />
+            Vymazat předchozí nepovedený import
           </button>
-          <button
-            type="button"
-            disabled={loading || !csvContent.trim()}
-            onClick={handleExecuteImport}
-            className="px-5 py-2 text-sm font-bold bg-[#cb2f1d] text-white hover:bg-[#a92011] rounded-xl shadow-xs transition disabled:opacity-50 flex items-center gap-2"
-          >
-            {loading ? 'Zpracovávám...' : 'Spustit import do databáze'}
-          </button>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              className="px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-200 rounded-xl transition"
+            >
+              Zavřít
+            </button>
+            <button
+              type="button"
+              disabled={loading || !csvContent.trim()}
+              onClick={handleExecuteImport}
+              className="px-5 py-2 text-sm font-bold bg-[#cb2f1d] text-white hover:bg-[#a92011] rounded-xl shadow-xs transition disabled:opacity-50 flex items-center gap-2"
+            >
+              {loading ? 'Zpracovávám...' : 'Spustit import do databáze'}
+            </button>
+          </div>
         </div>
       </div>
     </div>
