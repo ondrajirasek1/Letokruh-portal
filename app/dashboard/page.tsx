@@ -7,6 +7,7 @@ import OrganizationModal from '@/components/OrganizationModal';
 import CsvImportModal from '@/components/CsvImportModal';
 import { contactsService } from '@/lib/contactsService';
 import { Contact, Organization, ContactRole, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
+import { CANONICAL_ROLES, CanonicalRole, calculateAge, getTableColumnsForRole } from '@/lib/roleSchema';
 import {
   Users,
   UserPlus,
@@ -69,21 +70,50 @@ export default function DashboardPage() {
     loadData();
   }, []);
 
+  // Pomocná funkce pro ověření příslušnosti k roli (vč. zpětné kompatibility)
+  const contactMatchesRole = (c: Contact, roleId: string): boolean => {
+    if (roleId === 'all') return true;
+    const roles = c.roles || [];
+    if (roles.includes(roleId as ContactRole)) return true;
+    if (roleId === 'aktivni_dobrovolnik') {
+      return roles.includes('aktivni_dobrovolnik') || (roles.includes('dobrovolnik') && c.status === 'aktivni');
+    }
+    if (roleId === 'neaktivni_dobrovolnik') {
+      return roles.includes('neaktivni_dobrovolnik') || (roles.includes('dobrovolnik') && c.status === 'neaktivni');
+    }
+    if (roleId === 'zajemce') {
+      return roles.includes('zajemce') || (roles.includes('dobrovolnik') && (c.status === 'novy_zajemce' || !c.contractDate));
+    }
+    if (roleId === 'organizace') {
+      return roles.includes('organizace') || roles.includes('organizace_kontakt');
+    }
+    if (roleId === 'media') {
+      return roles.includes('media') || roles.includes('novinar');
+    }
+    if (roleId === 'ostatni') {
+      return roles.includes('ostatni') || roles.includes('statni_sprava');
+    }
+    if (roleId === 'pratele_letokruhu') {
+      return roles.includes('pratele_letokruhu') || roles.includes('fanousek');
+    }
+    return false;
+  };
+
   // Metriky pro přehled
   const metrics = useMemo(() => {
     const totalContacts = contacts.length;
-    const volunteers = contacts.filter(c => c.roles?.includes('dobrovolnik'));
-    const activeVolunteers = volunteers.filter(c => c.status === 'aktivni').length;
-    const untrainedVolunteers = volunteers.filter(c => !c.training?.completed).length;
-    const clients = contacts.filter(c => c.roles?.includes('prijimajici_osoba')).length;
-    const donors = contacts.filter(c => c.roles?.includes('darce')).length;
-    const totalOrgs = organizations.length;
+    const zajemci = contacts.filter(c => contactMatchesRole(c, 'zajemce')).length;
+    const activeVolunteers = contacts.filter(c => contactMatchesRole(c, 'aktivni_dobrovolnik')).length;
+    const inactiveVolunteers = contacts.filter(c => contactMatchesRole(c, 'neaktivni_dobrovolnik')).length;
+    const clients = contacts.filter(c => contactMatchesRole(c, 'prijimajici_osoba')).length;
+    const donors = contacts.filter(c => contactMatchesRole(c, 'darce')).length;
+    const totalOrgs = organizations.length + contacts.filter(c => contactMatchesRole(c, 'organizace')).length;
 
     return {
       totalContacts,
-      volunteersCount: volunteers.length,
+      zajemci,
       activeVolunteers,
-      untrainedVolunteers,
+      inactiveVolunteers,
       clients,
       donors,
       totalOrgs
@@ -121,7 +151,7 @@ export default function DashboardPage() {
 
       // Role filtr
       if (selectedRole !== 'all') {
-        if (!c.roles?.includes(selectedRole as ContactRole)) {
+        if (!contactMatchesRole(c, selectedRole)) {
           return false;
         }
       }
@@ -221,49 +251,49 @@ export default function DashboardPage() {
 
           <div className="bg-white p-4 rounded-2xl border border-[#eaddd3] shadow-xs">
             <div className="flex items-center justify-between text-gray-500 mb-1">
-              <span className="text-xs font-semibold">Dobrovolníci</span>
+              <span className="text-xs font-semibold">Aktivní dobrovolníci</span>
               <Heart className="w-4 h-4 text-emerald-600" />
             </div>
-            <div className="text-2xl font-black text-emerald-800">{metrics.volunteersCount}</div>
+            <div className="text-2xl font-black text-emerald-800">{metrics.activeVolunteers}</div>
             <div className="text-[11px] text-emerald-600 font-semibold mt-0.5">
-              {metrics.activeVolunteers} aktivních
+              S platnou smlouvou
             </div>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-[#eaddd3] shadow-xs">
             <div className="flex items-center justify-between text-gray-500 mb-1">
-              <span className="text-xs font-semibold">Čeká na školení</span>
-              <GraduationCap className="w-4 h-4 text-amber-600" />
+              <span className="text-xs font-semibold">Zájemci o dobrovolnictví</span>
+              <Clock className="w-4 h-4 text-amber-600" />
             </div>
-            <div className="text-2xl font-black text-amber-700">{metrics.untrainedVolunteers}</div>
-            <div className="text-[11px] text-amber-600 mt-0.5">Zájemci o nábor</div>
+            <div className="text-2xl font-black text-amber-700">{metrics.zajemci}</div>
+            <div className="text-[11px] text-amber-600 mt-0.5">V procesu náboru</div>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-[#eaddd3] shadow-xs">
             <div className="flex items-center justify-between text-gray-500 mb-1">
-              <span className="text-xs font-semibold">Klienti / Senioři</span>
-              <Users className="w-4 h-4 text-amber-600" />
+              <span className="text-xs font-semibold">Osoby přijímající</span>
+              <Users className="w-4 h-4 text-teal-600" />
             </div>
-            <div className="text-2xl font-black text-[#43382d]">{metrics.clients}</div>
-            <div className="text-[11px] text-gray-400 mt-0.5">Čekající / spárovaní</div>
+            <div className="text-2xl font-black text-teal-800">{metrics.clients}</div>
+            <div className="text-[11px] text-gray-400 mt-0.5">Klienti a senioři</div>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-[#eaddd3] shadow-xs">
             <div className="flex items-center justify-between text-gray-500 mb-1">
-              <span className="text-xs font-semibold">Organizace</span>
+              <span className="text-xs font-semibold">Organizace a partneři</span>
               <Building2 className="w-4 h-4 text-blue-600" />
             </div>
             <div className="text-2xl font-black text-[#43382d]">{metrics.totalOrgs}</div>
-            <div className="text-[11px] text-gray-400 mt-0.5">Vč. poboček a domovů</div>
+            <div className="text-[11px] text-gray-400 mt-0.5">Spolupracující subjekty</div>
           </div>
 
           <div className="bg-white p-4 rounded-2xl border border-[#eaddd3] shadow-xs">
             <div className="flex items-center justify-between text-gray-500 mb-1">
-              <span className="text-xs font-semibold">Dárci a partneři</span>
+              <span className="text-xs font-semibold">Dárci a podporovatelé</span>
               <Heart className="w-4 h-4 text-rose-500" />
             </div>
             <div className="text-2xl font-black text-rose-700">{metrics.donors}</div>
-            <div className="text-[11px] text-gray-400 mt-0.5">Podpora a firmy</div>
+            <div className="text-[11px] text-gray-400 mt-0.5">Klub přátel a sponzoři</div>
           </div>
         </div>
 
@@ -326,7 +356,7 @@ export default function DashboardPage() {
                 </div>
               </div>
 
-              {/* Rychlé filtry podle rolí */}
+              {/* Rychlé přepínače podle 10 rolí Letokruhu */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
                 <button
                   onClick={() => setSelectedRole('all')}
@@ -338,66 +368,28 @@ export default function DashboardPage() {
                 >
                   Všechny role ({contacts.length})
                 </button>
-                <button
-                  onClick={() => setSelectedRole('dobrovolnik')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'dobrovolnik'
-                      ? 'bg-emerald-700 text-white shadow-xs'
-                      : 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
-                  }`}
-                >
-                  Dobrovolníci ({contacts.filter(c => c.roles?.includes('dobrovolnik')).length})
-                </button>
-                <button
-                  onClick={() => setSelectedRole('prijimajici_osoba')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'prijimajici_osoba'
-                      ? 'bg-amber-700 text-white shadow-xs'
-                      : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-                  }`}
-                >
-                  Klienti / Senioři ({contacts.filter(c => c.roles?.includes('prijimajici_osoba')).length})
-                </button>
-                <button
-                  onClick={() => setSelectedRole('organizace_kontakt')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'organizace_kontakt'
-                      ? 'bg-blue-700 text-white shadow-xs'
-                      : 'bg-blue-50 text-blue-800 hover:bg-blue-100'
-                  }`}
-                >
-                  Zástupci organizací ({contacts.filter(c => c.roles?.includes('organizace_kontakt')).length})
-                </button>
-                <button
-                  onClick={() => setSelectedRole('darce')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'darce'
-                      ? 'bg-rose-700 text-white shadow-xs'
-                      : 'bg-rose-50 text-rose-800 hover:bg-rose-100'
-                  }`}
-                >
-                  Dárci ({contacts.filter(c => c.roles?.includes('darce')).length})
-                </button>
-                <button
-                  onClick={() => setSelectedRole('novinar')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'novinar'
-                      ? 'bg-purple-700 text-white shadow-xs'
-                      : 'bg-purple-50 text-purple-800 hover:bg-purple-100'
-                  }`}
-                >
-                  Média ({contacts.filter(c => c.roles?.includes('novinar')).length})
-                </button>
-                <button
-                  onClick={() => setSelectedRole('statni_sprava')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'statni_sprava'
-                      ? 'bg-slate-700 text-white shadow-xs'
-                      : 'bg-slate-100 text-slate-800 hover:bg-slate-200'
-                  }`}
-                >
-                  Státní správa ({contacts.filter(c => c.roles?.includes('statni_sprava')).length})
-                </button>
+                {CANONICAL_ROLES.map(role => {
+                  const count = contacts.filter(c => contactMatchesRole(c, role.id)).length;
+                  const isSelected = selectedRole === role.id;
+                  return (
+                    <button
+                      key={role.id}
+                      onClick={() => setSelectedRole(role.id)}
+                      className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
+                        isSelected
+                          ? 'bg-[#cb2f1d] text-white shadow-xs'
+                          : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
+                      }`}
+                    >
+                      <span>{role.shortLabel}</span>
+                      <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
+                        isSelected ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
+                      }`}>
+                        {count}
+                      </span>
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Sekundární filtry: Městská část, Stav, Školení */}
@@ -439,162 +431,259 @@ export default function DashboardPage() {
                     onChange={(e) => setOnlyUntrained(e.target.checked)}
                     className="w-3.5 h-3.5 text-[#cb2f1d] rounded-xs"
                   />
-                  <span>Pouze neproškolení dobrovolníci</span>
+                  <span>Pouze neproškolení</span>
                 </label>
               </div>
             </div>
 
-            {/* TABULKA KONTAKTŮ */}
+            {/* Informační karta pro aktivní roli */}
+            {selectedRole !== 'all' && (() => {
+              const currentMeta = CANONICAL_ROLES.find(r => r.id === selectedRole);
+              if (!currentMeta) return null;
+              return (
+                <div className="bg-[#faf6f2] border border-[#eaddd3] p-3.5 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2.5 py-1 rounded-lg font-bold ${currentMeta.badgeClass}`}>
+                      {currentMeta.label}
+                    </span>
+                    <span className="text-gray-600 hidden md:inline">{currentMeta.description}</span>
+                  </div>
+                  <div className="flex items-center gap-2 text-gray-500">
+                    <span>
+                      Tabulka přizpůsobena roli: <strong className="text-[#43382d]">{currentMeta.shortLabel}</strong>
+                    </span>
+                    <span className="bg-white border border-[#eaddd3] text-[#43382d] font-bold px-2 py-0.5 rounded text-[11px]">
+                      {filteredContacts.length} členů
+                    </span>
+                  </div>
+                </div>
+              );
+            })()}
+
+            {/* TABULKA KONTAKTŮ - DYNAMICKY PŘIZPŮSOBENÁ ROLI */}
             <div className="bg-white rounded-2xl border border-[#eaddd3] shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
                   <thead className="bg-[#faf6f2] text-xs font-bold text-[#43382d] uppercase tracking-wider border-b border-[#eaddd3]">
                     <tr>
-                      <th className="py-3.5 px-4">Jméno a příjmení</th>
-                      <th className="py-3.5 px-4">Role v systému</th>
-                      <th className="py-3.5 px-4">Organizace / Pozice</th>
-                      <th className="py-3.5 px-4">Lokalita</th>
-                      <th className="py-3.5 px-4">Kontakty</th>
-                      <th className="py-3.5 px-4">Školení</th>
-                      <th className="py-3.5 px-4">Stav</th>
+                      {getTableColumnsForRole(selectedRole as any).map(col => (
+                        <th key={col.key} className="py-3.5 px-4 whitespace-nowrap">
+                          {col.label}
+                        </th>
+                      ))}
                       <th className="py-3.5 px-4 text-right">Akce</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
                     {loading ? (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-gray-500">
+                        <td colSpan={12} className="py-12 text-center text-gray-500">
                           Načítám kontakty z databáze...
                         </td>
                       </tr>
                     ) : filteredContacts.length === 0 ? (
                       <tr>
-                        <td colSpan={8} className="py-12 text-center text-gray-500">
+                        <td colSpan={12} className="py-12 text-center text-gray-500">
                           Žádné kontakty neodpovídají zadaným filtrům.
                         </td>
                       </tr>
                     ) : (
                       filteredContacts.map(c => {
-                        const statusMeta = STATUS_LABELS[c.status] || STATUS_LABELS.aktivni;
-                        const isVolunteer = c.roles?.includes('dobrovolnik');
-                        const isTrained = c.training?.completed;
+                        const activeCols = getTableColumnsForRole(selectedRole as any);
 
                         return (
                           <tr
                             key={c.id}
                             className="hover:bg-[#faf6f2]/50 transition group"
                           >
-                            {/* Jméno */}
-                            <td className="py-3 px-4">
-                              <div className="font-bold text-[#43382d] flex items-center gap-1.5">
-                                <span>{c.titleBefore} {c.firstName} {c.lastName} {c.titleAfter}</span>
-                              </div>
-                              {c.notes && (
-                                <p className="text-xs text-gray-500 line-clamp-1 max-w-xs mt-0.5">
-                                  {c.notes}
-                                </p>
-                              )}
-                            </td>
+                            {activeCols.map(col => {
+                              return (
+                                <td key={col.key} className="py-3 px-4">
+                                  {/* Vykreslení konkrétní buňky podle klíče sloupce */}
+                                  {(() => {
+                                    switch (col.key) {
+                                      case 'sequenceNumber':
+                                        return (
+                                          <span className="font-mono font-bold text-xs text-gray-700 bg-gray-100 px-2 py-0.5 rounded">
+                                            {c.sequenceNumber ? `#${c.sequenceNumber}` : '—'}
+                                          </span>
+                                        );
 
-                            {/* Role (Více rolí najednou) */}
-                            <td className="py-3 px-4">
-                              <div className="flex flex-wrap gap-1 max-w-[200px]">
-                                {c.roles?.map(r => {
-                                  const rMeta = ROLE_LABELS[r];
-                                  return (
-                                    <span
-                                      key={r}
-                                      className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border ${rMeta?.color || 'bg-gray-100 text-gray-700'}`}
-                                    >
-                                      {rMeta?.label || r}
-                                    </span>
-                                  );
-                                })}
-                              </div>
-                            </td>
+                                      case 'fullName':
+                                        return (
+                                          <div>
+                                            <div className="font-bold text-[#43382d] flex items-center gap-1.5">
+                                              <span>{c.titleBefore} {c.firstName} {c.lastName} {c.titleAfter}</span>
+                                              {c.tags && c.tags.length > 0 && (
+                                                <span className="text-[10px] px-1.5 py-0.2 bg-gray-100 text-gray-600 rounded">
+                                                  {c.tags[0]}
+                                                </span>
+                                              )}
+                                            </div>
+                                            {c.notes && (
+                                              <p className="text-xs text-gray-500 line-clamp-1 max-w-xs mt-0.5">
+                                                {c.notes}
+                                              </p>
+                                            )}
+                                          </div>
+                                        );
 
-                            {/* Organizace */}
-                            <td className="py-3 px-4 text-xs">
-                              {c.organizationName ? (
-                                <div>
-                                  <div className="font-semibold text-gray-800 flex items-center gap-1">
-                                    <Building className="w-3 h-3 text-gray-400" />
-                                    <span>{c.organizationName}</span>
-                                  </div>
-                                  {c.organizationPosition && (
-                                    <div className="text-gray-500 text-[11px]">{c.organizationPosition}</div>
-                                  )}
-                                </div>
-                              ) : (
-                                <span className="text-gray-400">—</span>
-                              )}
-                            </td>
+                                      case 'orgName':
+                                        return (
+                                          <div>
+                                            <span className="font-semibold text-gray-800">{c.orgName || c.organizationName || '—'}</span>
+                                            {c.organizationPosition && (
+                                              <div className="text-[11px] text-gray-400">{c.organizationPosition}</div>
+                                            )}
+                                          </div>
+                                        );
 
-                            {/* Lokalita */}
-                            <td className="py-3 px-4 text-xs text-gray-600">
-                              <div>
-                                {c.district ? (
-                                  <span className="font-semibold text-gray-800">{c.district}</span>
-                                ) : c.city ? (
-                                  <span>{c.city}</span>
-                                ) : (
-                                  <span className="text-gray-400">—</span>
-                                )}
-                              </div>
-                              {c.street && <div className="text-[11px] text-gray-400">{c.street}</div>}
-                            </td>
+                                      case 'age': {
+                                        const calculated = calculateAge(c.birthDate) || c.age;
+                                        return (
+                                          <span className="font-semibold text-gray-800 text-xs">
+                                            {calculated ? `${calculated} let` : '—'}
+                                          </span>
+                                        );
+                                      }
 
-                            {/* Kontakty */}
-                            <td className="py-3 px-4 text-xs">
-                              <div className="space-y-1">
-                                {c.email && (
-                                  <a
-                                    href={`mailto:${c.email}`}
-                                    className="flex items-center gap-1 text-gray-700 hover:text-[#cb2f1d] transition"
-                                  >
-                                    <Mail className="w-3 h-3 text-gray-400" />
-                                    <span>{c.email}</span>
-                                  </a>
-                                )}
-                                {c.phone && (
-                                  <a
-                                    href={`tel:${c.phone}`}
-                                    className="flex items-center gap-1 text-gray-700 hover:text-[#cb2f1d] transition"
-                                  >
-                                    <Phone className="w-3 h-3 text-gray-400" />
-                                    <span>{c.phone}</span>
-                                  </a>
-                                )}
-                              </div>
-                            </td>
+                                      case 'phone':
+                                        return c.phone ? (
+                                          <a href={`tel:${c.phone}`} className="flex items-center gap-1 text-gray-700 hover:text-[#cb2f1d] font-mono text-xs whitespace-nowrap">
+                                            <Phone className="w-3 h-3 text-gray-400" />
+                                            <span>{c.phone}</span>
+                                          </a>
+                                        ) : <span className="text-gray-400">—</span>;
 
-                            {/* Školení */}
-                            <td className="py-3 px-4 text-xs">
-                              {isVolunteer ? (
-                                isTrained ? (
-                                  <span className="inline-flex items-center gap-1 text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md font-semibold border border-emerald-200">
-                                    <CheckCircle2 className="w-3.5 h-3.5" />
-                                    <span>Proškolen {c.training?.date ? `(${c.training.date})` : ''}</span>
-                                  </span>
-                                ) : (
-                                  <span className="inline-flex items-center gap-1 text-amber-700 bg-amber-50 px-2 py-0.5 rounded-md font-semibold border border-amber-200">
-                                    <Clock className="w-3.5 h-3.5" />
-                                    <span>Čeká na školení</span>
-                                  </span>
-                                )
-                              ) : (
-                                <span className="text-gray-400 text-[11px]">Nerelevantní</span>
-                              )}
-                            </td>
+                                      case 'email':
+                                        return c.email ? (
+                                          <a href={`mailto:${c.email}`} className="flex items-center gap-1 text-gray-700 hover:text-[#cb2f1d] text-xs truncate max-w-[170px]" title={c.email}>
+                                            <Mail className="w-3 h-3 text-gray-400" />
+                                            <span className="truncate">{c.email}</span>
+                                          </a>
+                                        ) : <span className="text-gray-400">—</span>;
 
-                            {/* Stav */}
-                            <td className="py-3 px-4">
-                              <span
-                                className={`text-[11px] px-2 py-0.5 rounded-md font-semibold border ${statusMeta.color}`}
-                              >
-                                {statusMeta.label}
-                              </span>
-                            </td>
+                                      case 'volunteerDistrict':
+                                      case 'city':
+                                        return <span className="text-xs text-gray-700">{c.volunteerDistrict || c.district || c.city || '—'}</span>;
+
+                                      case 'connectionName':
+                                        return c.connectionName ? (
+                                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold border border-emerald-200">
+                                            <Heart className="w-3 h-3 text-emerald-600" />
+                                            {c.connectionName}
+                                          </span>
+                                        ) : <span className="text-gray-400">—</span>;
+
+                                      case 'introTrainingStatus': {
+                                        const isDone = c.introTrainingStatus?.toLowerCase().includes('ano') || c.training?.completed;
+                                        return (
+                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
+                                            isDone ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                          }`}>
+                                            <GraduationCap className="w-3 h-3" />
+                                            {c.introTrainingStatus || (isDone ? 'Absolvováno' : 'Čeká')}
+                                          </span>
+                                        );
+                                      }
+
+                                      case 'contractDate':
+                                        return <span className="text-xs text-gray-700 whitespace-nowrap">{c.contractDate || '—'}</span>;
+
+                                      case 'volunteerHours':
+                                        return c.volunteerHours ? (
+                                          <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 text-xs">
+                                            {c.volunteerHours} h
+                                          </span>
+                                        ) : <span className="text-gray-400">—</span>;
+
+                                      case 'coordinatorName':
+                                        return c.coordinatorName ? (
+                                          <span className="text-xs font-medium text-gray-700 bg-gray-100 px-2 py-0.5 rounded">
+                                            {c.coordinatorName}
+                                          </span>
+                                        ) : <span className="text-gray-400">—</span>;
+
+                                      case 'motivationVolunteering':
+                                        return <p className="text-xs text-gray-600 line-clamp-2 max-w-[200px]" title={c.motivationVolunteering}>{c.motivationVolunteering || '—'}</p>;
+
+                                      case 'reasonNeedsVolunteer':
+                                        return <p className="text-xs text-gray-600 line-clamp-2 max-w-[200px]" title={c.reasonNeedsVolunteer}>{c.reasonNeedsVolunteer || '—'}</p>;
+
+                                      case 'availabilitySchedule':
+                                        return <span className="text-xs text-gray-700">{c.availabilitySchedule || c.availabilityTime || '—'}</span>;
+
+                                      case 'communicationStatus':
+                                        return c.communicationStatus ? (
+                                          <span className="text-xs px-2 py-0.5 rounded bg-blue-50 text-blue-700 font-medium">
+                                            {c.communicationStatus}
+                                          </span>
+                                        ) : <span className="text-gray-400">—</span>;
+
+                                      case 'healthCertificateStatus':
+                                        return <span className="text-xs text-gray-700">{c.healthCertificateStatus || '—'}</span>;
+
+                                      case 'criminalRecordStatus':
+                                        return <span className="text-xs text-gray-700">{c.criminalRecordStatus || '—'}</span>;
+
+                                      case 'clientInterviewStatus':
+                                        return <span className="text-xs text-gray-700">{c.clientInterviewStatus || '—'}</span>;
+
+                                      case 'website':
+                                        return c.website ? (
+                                          <a href={c.website.startsWith('http') ? c.website : `https://${c.website}`} target="_blank" rel="noreferrer" className="text-blue-600 hover:underline text-xs truncate max-w-[150px] inline-block">
+                                            {c.website}
+                                          </a>
+                                        ) : <span className="text-gray-400">—</span>;
+
+                                      case 'newsletter':
+                                        return <span className="text-xs">{c.newsletter ? 'Ano' : 'Ne'}</span>;
+
+                                      case 'actionsEvents':
+                                        return <span className="text-xs text-gray-700">{c.actionsEvents || '—'}</span>;
+
+                                      case 'dobroklubMemberInterest':
+                                        return <span className="text-xs font-semibold text-emerald-700">{c.dobroklubMemberInterest ? 'Ano' : 'Ne'}</span>;
+
+                                      case 'endDate':
+                                        return <span className="text-xs text-gray-600">{c.endDate || '—'}</span>;
+
+                                      case 'coordinatorNote':
+                                        return <p className="text-xs text-gray-600 line-clamp-2 max-w-[200px]">{c.coordinatorNote || '—'}</p>;
+
+                                      case 'roles':
+                                        return (
+                                          <div className="flex flex-wrap gap-1 max-w-[200px]">
+                                            {c.roles?.map(r => {
+                                              const rMeta = ROLE_LABELS[r];
+                                              return (
+                                                <span
+                                                  key={r}
+                                                  className={`text-[11px] px-2 py-0.5 rounded-full font-semibold border ${rMeta?.color || 'bg-gray-100 text-gray-700'}`}
+                                                >
+                                                  {rMeta?.label || r}
+                                                </span>
+                                              );
+                                            })}
+                                          </div>
+                                        );
+
+                                      case 'status': {
+                                        const statusMeta = STATUS_LABELS[c.status] || STATUS_LABELS.aktivni;
+                                        return (
+                                          <span className={`text-[11px] px-2 py-0.5 rounded-md font-semibold border ${statusMeta.color}`}>
+                                            {statusMeta.label}
+                                          </span>
+                                        );
+                                      }
+
+                                      default:
+                                        return <span className="text-xs text-gray-600">{(c as any)[col.key] || '—'}</span>;
+                                    }
+                                  })()}
+                                </td>
+                              );
+                            })}
 
                             {/* Akce */}
                             <td className="py-3 px-4 text-right">

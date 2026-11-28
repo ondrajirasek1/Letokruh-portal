@@ -1,4 +1,5 @@
 import { Contact, Organization, ContactRole, ContactStatus, OrganizationType } from './types';
+import { calculateAge, CanonicalRole } from './roleSchema';
 import { INITIAL_CONTACTS, INITIAL_ORGANIZATIONS } from './mockData';
 import { db } from './firebase';
 import { 
@@ -81,7 +82,10 @@ export const contactsService = {
     const id = contact.id || `cnt-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const now = new Date().toISOString();
 
+    const computedAge = contact.birthDate ? calculateAge(contact.birthDate) : contact.age;
+
     const fullContact: Contact = {
+      ...contact,
       id,
       firstName: contact.firstName,
       lastName: contact.lastName,
@@ -90,12 +94,12 @@ export const contactsService = {
       email: contact.email || '',
       phone: contact.phone || '',
       birthDate: contact.birthDate || '',
-      age: contact.age || undefined,
+      age: computedAge,
       street: contact.street || '',
       city: contact.city || '',
       zip: contact.zip || '',
       district: contact.district || '',
-      roles: contact.roles && contact.roles.length > 0 ? contact.roles : ['dobrovolnik'],
+      roles: contact.roles && contact.roles.length > 0 ? contact.roles : ['zajemce'],
       status: contact.status || 'novy_zajemce',
       organizationId: contact.organizationId || '',
       organizationName: contact.organizationName || '',
@@ -238,37 +242,67 @@ export const contactsService = {
   // Export kontaktů do formátu CSV (s podporou českých znaků a MS Excelu)
   exportToCSV(contacts: Contact[]): string {
     const headers = [
-      'ID',
+      'Pořadové číslo',
       'Jméno',
       'Příjmení',
+      'Název organizace',
+      'Datum narození',
+      'Věk',
+      'RČ',
       'E-mail',
       'Telefon',
-      'Role',
-      'Stav',
+      'Ulice',
       'Město',
       'Městská část',
-      'Organizace',
-      'Pozice',
-      'Školení absolvováno',
-      'Datum školení',
-      'Poznámka'
+      'PSČ',
+      'Web',
+      'Role',
+      'Stav',
+      'Zpracoval',
+      'Podpis smlouvy',
+      'Propojení',
+      'Dobrovolnické hodiny',
+      'Stav komunikace',
+      'Zdravotní posudek',
+      'Trestní rejstřík',
+      'Vstupní školení',
+      'Motivace',
+      'Důvod poptávky',
+      'Akce',
+      'Dobroklub',
+      'Poznámka koordinátora'
     ];
 
     const rows = contacts.map(c => [
-      c.id,
+      c.sequenceNumber || '',
       `"${(c.firstName || '').replace(/"/g, '""')}"`,
       `"${(c.lastName || '').replace(/"/g, '""')}"`,
+      `"${(c.orgName || c.organizationName || '').replace(/"/g, '""')}"`,
+      c.birthDate || '',
+      calculateAge(c.birthDate) || c.age || '',
+      c.rc || '',
       `"${(c.email || '').replace(/"/g, '""')}"`,
       `"${(c.phone || '').replace(/"/g, '""')}"`,
+      `"${(c.street || '').replace(/"/g, '""')}"`,
+      `"${(c.city || '').replace(/"/g, '""')}"`,
+      `"${(c.volunteerDistrict || c.district || '').replace(/"/g, '""')}"`,
+      c.zip || '',
+      `"${(c.website || '').replace(/"/g, '""')}"`,
       `"${(c.roles || []).join(', ')}"`,
       `"${c.status || ''}"`,
-      `"${(c.city || '').replace(/"/g, '""')}"`,
-      `"${(c.district || '').replace(/"/g, '""')}"`,
-      `"${(c.organizationName || '').replace(/"/g, '""')}"`,
-      `"${(c.organizationPosition || '').replace(/"/g, '""')}"`,
-      c.training?.completed ? 'ANO' : 'NE',
-      c.training?.date || '',
-      `"${(c.notes || '').replace(/"/g, '""')}"`,
+      `"${(c.coordinatorName || '').replace(/"/g, '""')}"`,
+      c.contractDate || '',
+      `"${(c.connectionName || '').replace(/"/g, '""')}"`,
+      c.volunteerHours !== undefined ? c.volunteerHours : '',
+      `"${(c.communicationStatus || '').replace(/"/g, '""')}"`,
+      c.healthCertificateStatus || '',
+      c.criminalRecordStatus || '',
+      c.introTrainingStatus || (c.training?.completed ? 'ano' : 'čeká'),
+      `"${(c.motivationVolunteering || '').replace(/"/g, '""')}"`,
+      `"${(c.reasonNeedsVolunteer || '').replace(/"/g, '""')}"`,
+      `"${(c.actionsEvents || '').replace(/"/g, '""')}"`,
+      c.dobroklubMemberInterest ? 'ANO' : 'NE',
+      `"${(c.coordinatorNote || c.notes || '').replace(/"/g, '""')}"`,
     ]);
 
     // Používáme středník jako oddělovač (standard pro český Excel) a UTF-8 BOM
@@ -317,15 +351,18 @@ export const contactsService = {
     const header = allRows[headerRowIndex].map(h => h.trim().toLowerCase());
     const dataRows = allRows.slice(headerRowIndex + 1);
 
-    // Namapování sloupců
+    // Namapování sloupců podle sjednocené matrice Letokruhu
     const colIndex = {
+      sequenceNumber: header.findIndex(h => h.includes('pořadové') || h.includes('poradove') || h.includes('číslo') || h.includes('cislo')),
       firstName: header.findIndex(h => (h.includes('jméno') || h.includes('jmeno') || h.includes('first')) && !h.includes('příjmení') && !h.includes('prijmeni') && !h.includes('celé') && !h.includes('cele')),
       lastName: header.findIndex(h => h.includes('příjmení') || h.includes('prijmeni') || h.includes('last')),
       fullName: header.findIndex(h => h.includes('celé jméno') || h.includes('cele jmeno') || h.includes('jméno a příjmení') || h === 'jméno' || h === 'jmeno'),
       combinedTelEmail: header.findIndex(h => (h.includes('tel') || h.includes('mobil')) && (h.includes('mail') || h.includes('e-mail'))),
       email: header.findIndex(h => (h.includes('mail') || h.includes('e-mail')) && !h.includes('tel') && !h.includes('mobil')),
       phone: header.findIndex(h => (h.includes('telefon') || h.includes('mobil') || h.includes('tel')) && !h.includes('mail')),
-      contactDate: header.findIndex(h => h.includes('datum')),
+      birthDate: header.findIndex(h => h.includes('narozen') || h.includes('datum nar')),
+      rc: header.findIndex(h => h.includes('rč') || h.includes('rc') || h.includes('rodné') || h.includes('rodne')),
+      contactDate: header.findIndex(h => h.includes('datum kontaktu') || h.includes('kontaktoval')),
       contactMethod: header.findIndex(h => h.includes('způsob') || h.includes('zpusob')),
       handledBy: header.findIndex(h => h.includes('vyřídil') || h.includes('vyridil')),
       handledWhen: header.findIndex(h => h.includes('kdy')),
@@ -333,8 +370,25 @@ export const contactsService = {
       role: header.findIndex(h => h.includes('role') || h.includes('kategorie') || h.includes('typ')),
       city: header.findIndex(h => h.includes('město') || h.includes('mesto') || h.includes('obec')),
       district: header.findIndex(h => h.includes('část') || h.includes('cast') || h.includes('obvod') || h.includes('praha')),
-      org: header.findIndex(h => h.includes('organizace') || h.includes('firma') || h.includes('domov')),
+      street: header.findIndex(h => h.includes('ulice') || h.includes('adresa')),
+      zip: header.findIndex(h => h.includes('psč') || h.includes('psc')),
+      org: header.findIndex(h => h.includes('organizace') || h.includes('firma') || h.includes('domov') || h.includes('název') || h.includes('nazev')),
+      website: header.findIndex(h => h.includes('www') || h.includes('web')),
       notes: header.findIndex(h => h.includes('poznámk') || h.includes('poznamk') || h.includes('detail')),
+      motivationVolunteering: header.findIndex(h => h.includes('motivace') || h.includes('proč chce dobrovolničit')),
+      reasonNeedsVolunteer: header.findIndex(h => h.includes('důvod') || h.includes('duvod') || h.includes('proč chce dobrovolníka')),
+      availabilitySchedule: header.findIndex(h => h.includes('časové možnosti') || h.includes('casove moznosti')),
+      coordinatorName: header.findIndex(h => h.includes('zpracoval') || h.includes('koordinátor') || h.includes('koordinator')),
+      communicationStatus: header.findIndex(h => h.includes('stav komunikace') || h.includes('aktuální stav')),
+      healthCertificateStatus: header.findIndex(h => h.includes('zdravotní posudek') || h.includes('posudek')),
+      criminalRecordStatus: header.findIndex(h => h.includes('trestní rejstřík') || h.includes('rejstrik')),
+      childCertificateStatus: header.findIndex(h => h.includes('dětský certifikát') || h.includes('detsky')),
+      introTrainingStatus: header.findIndex(h => h.includes('vstupní školení') || h.includes('vstupni skoleni')),
+      contractDate: header.findIndex(h => h.includes('smlouv')),
+      connectionName: header.findIndex(h => h.includes('propojení') || h.includes('propojeni')),
+      volunteerHours: header.findIndex(h => h.includes('hodin')),
+      dobroklubMemberInterest: header.findIndex(h => h.includes('dobroklub')),
+      actionsEvents: header.findIndex(h => h.includes('akce')),
     };
 
     const currentContacts = getLocalContacts();
@@ -468,27 +522,61 @@ export const contactsService = {
 
         const notes = noteItems.join(' | ');
 
+        const birthDate = colIndex.birthDate >= 0 ? (row[colIndex.birthDate]?.trim() || '') : '';
+        if (birthDate && !age) {
+          age = calculateAge(birthDate);
+        }
+
+        const sequenceNumber = colIndex.sequenceNumber >= 0 ? (row[colIndex.sequenceNumber]?.trim() || '') : '';
+        const rc = colIndex.rc >= 0 ? (row[colIndex.rc]?.trim() || '') : '';
+        const street = colIndex.street >= 0 ? (row[colIndex.street]?.trim() || '') : '';
+        const zip = colIndex.zip >= 0 ? (row[colIndex.zip]?.trim() || '') : '';
+        const website = colIndex.website >= 0 ? (row[colIndex.website]?.trim() || '') : '';
+        const coordinatorName = colIndex.coordinatorName >= 0 ? (row[colIndex.coordinatorName]?.trim() || '') : (colIndex.handledBy >= 0 ? row[colIndex.handledBy]?.trim() || '' : '');
+        const communicationStatus = colIndex.communicationStatus >= 0 ? (row[colIndex.communicationStatus]?.trim() || '') : '';
+        const healthCertificateStatus = colIndex.healthCertificateStatus >= 0 ? (row[colIndex.healthCertificateStatus]?.trim() || '') : '';
+        const criminalRecordStatus = colIndex.criminalRecordStatus >= 0 ? (row[colIndex.criminalRecordStatus]?.trim() || '') : '';
+        const childCertificateStatus = colIndex.childCertificateStatus >= 0 ? (row[colIndex.childCertificateStatus]?.trim() || '') : '';
+        const introTrainingStatus = colIndex.introTrainingStatus >= 0 ? (row[colIndex.introTrainingStatus]?.trim() || '') : '';
+        const contractDate = colIndex.contractDate >= 0 ? (row[colIndex.contractDate]?.trim() || '') : '';
+        const connectionName = colIndex.connectionName >= 0 ? (row[colIndex.connectionName]?.trim() || '') : '';
+        const volunteerHours = colIndex.volunteerHours >= 0 && row[colIndex.volunteerHours] ? parseFloat(row[colIndex.volunteerHours]) || undefined : undefined;
+        const motivationVolunteering = colIndex.motivationVolunteering >= 0 ? (row[colIndex.motivationVolunteering]?.trim() || '') : '';
+        const reasonNeedsVolunteer = colIndex.reasonNeedsVolunteer >= 0 ? (row[colIndex.reasonNeedsVolunteer]?.trim() || '') : '';
+        const actionsEvents = colIndex.actionsEvents >= 0 ? (row[colIndex.actionsEvents]?.trim() || '') : '';
+        const dobroklub = colIndex.dobroklubMemberInterest >= 0 ? /ano|true|1/i.test(row[colIndex.dobroklubMemberInterest]) : false;
+
         // Určení role
-        let roles: ContactRole[] = ['dobrovolnik'];
+        let roles: ContactRole[] = ['zajemce'];
         if (colIndex.role >= 0 && row[colIndex.role]) {
           const rStr = row[colIndex.role].toLowerCase();
           const detected: ContactRole[] = [];
-          if (rStr.includes('dobrovol')) detected.push('dobrovolnik');
+          if (rStr.includes('aktivní') || rStr.includes('aktivni')) detected.push('aktivni_dobrovolnik');
+          else if (rStr.includes('neaktivní') || rStr.includes('neaktivni')) detected.push('neaktivni_dobrovolnik');
+          else if (rStr.includes('zájem') || rStr.includes('zajem')) detected.push('zajemce');
+          else if (rStr.includes('dobrovol')) detected.push('aktivni_dobrovolnik');
+          
           if (rStr.includes('senior') || rStr.includes('klient') || rStr.includes('přijímající') || rStr.includes('prijimajici')) detected.push('prijimajici_osoba');
-          if (rStr.includes('novin') || rStr.includes('méd')) detected.push('novinar');
+          if (rStr.includes('novin') || rStr.includes('méd') || rStr.includes('media')) detected.push('media');
           if (rStr.includes('dár') || rStr.includes('dar')) detected.push('darce');
           if (rStr.includes('partn')) detected.push('partner');
-          if (rStr.includes('org')) detected.push('organizace_kontakt');
-          if (rStr.includes('stát') || rStr.includes('stat')) detected.push('statni_sprava');
+          if (rStr.includes('org')) detected.push('organizace');
+          if (rStr.includes('přátel') || rStr.includes('pratel') || rStr.includes('akce')) detected.push('pratele_letokruhu');
           if (detected.length > 0) roles = detected;
+        } else {
+          // Heuristická detekce role
+          if (reasonNeedsVolunteer) roles = ['prijimajici_osoba'];
+          else if (sequenceNumber || contractDate) roles = ['aktivni_dobrovolnik'];
+          else if (actionsEvents || dobroklub) roles = ['pratele_letokruhu'];
+          else if (orgName && !firstName) roles = ['organizace'];
         }
 
         // Určení stavu
         let status: ContactStatus = 'novy_zajemce';
         const combinedNotes = (notes + ' ' + (colIndex.handledHow >= 0 ? row[colIndex.handledHow] : '')).toLowerCase();
-        if (combinedNotes.includes('nepoužiteln') || combinedNotes.includes('neozval') || combinedNotes.includes('odmítl')) {
+        if (combinedNotes.includes('nepoužiteln') || combinedNotes.includes('neozval') || combinedNotes.includes('odmítl') || roles.includes('neaktivni_dobrovolnik')) {
           status = 'neaktivni';
-        } else if (combinedNotes.includes('smlouv') || combinedNotes.includes('začne') || combinedNotes.includes('aktivní') || combinedNotes.includes('dochází')) {
+        } else if (roles.includes('aktivni_dobrovolnik') || combinedNotes.includes('smlouv') || combinedNotes.includes('začne') || combinedNotes.includes('aktivní') || combinedNotes.includes('dochází')) {
           status = 'aktivni';
         }
 
@@ -497,15 +585,35 @@ export const contactsService = {
           firstName,
           lastName,
           titleBefore: titleBefore || undefined,
+          birthDate: birthDate || undefined,
           age,
+          rc: rc || undefined,
+          sequenceNumber: sequenceNumber || undefined,
           email,
           phone,
+          street: street || undefined,
           city,
+          zip: zip || undefined,
           district,
           organizationName: orgName,
+          orgName: orgName || undefined,
+          website: website || undefined,
           roles,
           status,
           notes,
+          coordinatorName: coordinatorName || undefined,
+          communicationStatus: communicationStatus || undefined,
+          healthCertificateStatus: healthCertificateStatus || undefined,
+          criminalRecordStatus: criminalRecordStatus || undefined,
+          childCertificateStatus: childCertificateStatus || undefined,
+          introTrainingStatus: introTrainingStatus || undefined,
+          contractDate: contractDate || undefined,
+          connectionName: connectionName || undefined,
+          volunteerHours: volunteerHours,
+          motivationVolunteering: motivationVolunteering || undefined,
+          reasonNeedsVolunteer: reasonNeedsVolunteer || undefined,
+          actionsEvents: actionsEvents || undefined,
+          dobroklubMemberInterest: dobroklub || undefined,
           tags: tags.length > 0 ? tags : undefined,
           createdAt: new Date().toISOString(),
           updatedAt: new Date().toISOString(),

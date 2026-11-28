@@ -1,10 +1,18 @@
 export type ContactRole =
-  | 'dobrovolnik'
-  | 'organizace_kontakt'
-  | 'prijimajici_osoba' // senior / klient
-  | 'novinar'
+  | 'zajemce'
+  | 'aktivni_dobrovolnik'
+  | 'neaktivni_dobrovolnik'
+  | 'prijimajici_osoba'
+  | 'organizace'
+  | 'media'
   | 'darce'
   | 'partner'
+  | 'ostatni'
+  | 'pratele_letokruhu'
+  // Starší zpětná kompatibilita
+  | 'dobrovolnik'
+  | 'organizace_kontakt'
+  | 'novinar'
   | 'statni_sprava'
   | 'fanousek';
 
@@ -48,6 +56,52 @@ export interface Contact {
   organizationId?: string;
   organizationName?: string;
   organizationPosition?: string;
+
+  // --- Pole z kompletní tabulky Letokruhu ---
+  mb?: string; // M/B
+  sequenceNumber?: string; // Pořadové číslo (aktivní / neaktivní dobrovolník)
+  orgName?: string; // Název organizace / firmy / média
+  rc?: string; // Rodné číslo
+  newsletter?: boolean; // Newsletter (ano / ne)
+  website?: string; // www
+  secondaryContact?: string; // Další kontaktní osoba
+  education?: string; // Vzdělání (nejvyšší ukončené)
+  profession?: string; // Profese
+  interests?: string; // Zájmy
+  motivationVolunteering?: string; // Motivace - proč chce dobrovolničit
+  reasonNeedsVolunteer?: string; // Důvod - proč chce dobrovolníka
+  genderPreference?: string; // Preference pohlaví - žena / muž
+  heardAboutUs?: string; // Jak se o nás dozvěděl
+  volunteeredBefore?: boolean | string; // Dobrovolničil / ještě ne
+  limitations?: string; // Omezení - jaké
+  recommendations?: string; // Doporučení - ano - jaké / ne
+  interestArea?: string; // Oblast zájmu - vybrat z výběru
+  regularity?: string; // Pravidelnost - jednorázově / pravidelně
+  availabilityTime?: string; // Kdy (den a denní doba)
+  availabilitySchedule?: string; // Časové možnosti - vybrat z výběru
+  dobroklubMemberInterest?: boolean; // Zájem o členství v Dobroklubu - ano / ne
+
+  // Interní / koordinátorská pole
+  coordinatorName?: string; // Zpracoval (jméno koordinátora)
+  coordinatorNote?: string; // Poznámka koordinátora
+  communicationStatus?: string; // Stav - aktuální stav komunikace
+  healthCertificateStatus?: string; // Zdravotní posudek - dal / ještě ne
+  criminalRecordStatus?: string; // Trestní rejstřík - dal / ještě ne
+  childCertificateStatus?: string; // Dětský certifikát - dal / ještě ne
+  introTrainingStatus?: string; // Vstupní školení - ano / čeká
+  supervision?: string; // Supervize
+  contractDate?: string; // Podpis smlouvy - datum
+  volunteerDistrict?: string; // Místo dobrovolničení - MČ Praha
+  connectionName?: string; // Propojení - jméno
+  startDate?: string; // Začátek
+  endDate?: string; // Konec
+  predefinedArea?: string; // Oblast - výběr z předdefinovaných kategorií
+  mainVolunteerActivity?: string; // Hlavní činnost / oblast dobrovolnictví
+  otherActivities?: string; // Jiné činnosti - možnosti
+  volunteerHours?: number; // Dobrovolnické hodiny
+  grantNotes?: string; // Dotace další kolonky - doplní si Ilonka
+  clientInterviewStatus?: string; // Vstupní rozhovor s osobou přijímající
+  actionsEvents?: string; // Akce
 
   // Dobrovolnictví & Školení
   training?: TrainingRecord;
@@ -145,14 +199,23 @@ export interface EventRecord {
 }
 
 export const ROLE_LABELS: Record<ContactRole, { label: string; color: string }> = {
-  dobrovolnik: { label: 'Dobrovolník', color: 'bg-emerald-100 text-emerald-800 border-emerald-200' },
-  prijimajici_osoba: { label: 'Klient / Senior', color: 'bg-amber-100 text-amber-800 border-amber-200' },
-  organizace_kontakt: { label: 'Zástupce organizace', color: 'bg-blue-100 text-blue-800 border-blue-200' },
-  novinar: { label: 'Novinář / Média', color: 'bg-purple-100 text-purple-800 border-purple-200' },
-  darce: { label: 'Dárce / Podporovatel', color: 'bg-rose-100 text-rose-800 border-rose-200' },
-  partner: { label: 'Partner', color: 'bg-indigo-100 text-indigo-800 border-indigo-200' },
-  statni_sprava: { label: 'Státní správa', color: 'bg-slate-100 text-slate-800 border-slate-200' },
-  fanousek: { label: 'Fanoušek / Přítel', color: 'bg-teal-100 text-teal-800 border-teal-200' },
+  // 10 kanonických rolí Letokruhu
+  zajemce: { label: 'Zájemce o dobrovolnictví', color: 'bg-amber-100 text-amber-900 border-amber-300' },
+  aktivni_dobrovolnik: { label: 'Aktivní dobrovolník', color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+  neaktivni_dobrovolnik: { label: 'Neaktivní dobrovolník', color: 'bg-gray-100 text-gray-800 border-gray-300' },
+  prijimajici_osoba: { label: 'Osoba přijímající', color: 'bg-teal-100 text-teal-900 border-teal-300' },
+  organizace: { label: 'Organizace', color: 'bg-blue-100 text-blue-900 border-blue-300' },
+  media: { label: 'Média', color: 'bg-purple-100 text-purple-900 border-purple-300' },
+  darce: { label: 'Dárce / Podporovatel', color: 'bg-rose-100 text-rose-900 border-rose-300' },
+  partner: { label: 'Partner', color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+  ostatni: { label: 'Ostatní', color: 'bg-slate-100 text-slate-800 border-slate-300' },
+  pratele_letokruhu: { label: 'Přítel Letokruhu (akce)', color: 'bg-orange-100 text-orange-900 border-orange-300' },
+  // Zpětná kompatibilita
+  dobrovolnik: { label: 'Dobrovolník', color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
+  organizace_kontakt: { label: 'Organizace', color: 'bg-blue-100 text-blue-900 border-blue-300' },
+  novinar: { label: 'Média', color: 'bg-purple-100 text-purple-900 border-purple-300' },
+  statni_sprava: { label: 'Státní správa / Ostatní', color: 'bg-slate-100 text-slate-800 border-slate-300' },
+  fanousek: { label: 'Přítel Letokruhu', color: 'bg-orange-100 text-orange-900 border-orange-300' },
 };
 
 export const STATUS_LABELS: Record<ContactStatus, { label: string; color: string }> = {
