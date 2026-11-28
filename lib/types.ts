@@ -41,6 +41,8 @@ export interface Contact {
   phone: string;
   birthDate?: string; // YYYY-MM-DD
   age?: number;
+  password?: string; // Heslo pro přístup k osobnímu profilu
+  authUid?: string; // UID z Firebase Auth
   
   // Adresa
   street?: string;

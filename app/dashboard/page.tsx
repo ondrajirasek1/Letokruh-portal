@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useMemo } from 'react';
+import Link from 'next/link';
 import Navbar from '@/components/Navbar';
 import ContactModal from '@/components/ContactModal';
 import OrganizationModal from '@/components/OrganizationModal';
@@ -25,7 +26,9 @@ import {
   Heart,
   Edit2,
   Trash2,
-  Building
+  Building,
+  Sparkles,
+  ExternalLink
 } from 'lucide-react';
 
 export default function DashboardPage() {
@@ -353,6 +356,15 @@ export default function DashboardPage() {
                     <Download className="w-4 h-4 text-gray-600" />
                     <span className="hidden sm:inline">Export CSV</span>
                   </button>
+
+                  <Link
+                    href="/dotaznik"
+                    className="flex items-center gap-1.5 px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-sm font-semibold transition shadow-xs"
+                    title="Otevřít veřejný online dotazník"
+                  >
+                    <Sparkles className="w-4 h-4 text-amber-600" />
+                    <span className="hidden sm:inline">Veřejný dotazník</span>
+                  </Link>
                 </div>
               </div>
 
@@ -498,7 +510,10 @@ export default function DashboardPage() {
                           >
                             {activeCols.map(col => {
                               return (
-                                <td key={col.key} className="py-3 px-4">
+                                <td 
+                                  key={col.key} 
+                                  className={`py-3 px-4 ${col.key === 'status' ? 'whitespace-nowrap min-w-[120px]' : ''}`}
+                                >
                                   {/* Vykreslení konkrétní buňky podle klíče sloupce */}
                                   {(() => {
                                     switch (col.key) {
@@ -671,7 +686,7 @@ export default function DashboardPage() {
                                       case 'status': {
                                         const statusMeta = STATUS_LABELS[c.status] || STATUS_LABELS.aktivni;
                                         return (
-                                          <span className={`text-[11px] px-2 py-0.5 rounded-md font-semibold border ${statusMeta.color}`}>
+                                          <span className={`inline-flex items-center justify-center text-center px-2.5 py-1 rounded-full text-[11px] font-semibold border shadow-2xs whitespace-nowrap leading-none ${statusMeta.color}`}>
                                             {statusMeta.label}
                                           </span>
                                         );
@@ -688,6 +703,13 @@ export default function DashboardPage() {
                             {/* Akce */}
                             <td className="py-3 px-4 text-right">
                               <div className="flex items-center justify-end gap-1">
+                                <Link
+                                  href={`/profil/${c.id}?coordinator=1`}
+                                  className="p-1.5 text-amber-700 hover:text-amber-900 hover:bg-amber-50 rounded-lg transition"
+                                  title="Otevřít osobní profil člena v režimu koordinátora"
+                                >
+                                  <ExternalLink className="w-4 h-4" />
+                                </Link>
                                 <button
                                   onClick={() => {
                                     setEditingContact(c);

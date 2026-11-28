@@ -13,6 +13,7 @@ import {
 
 const LOCAL_STORAGE_CONTACTS_KEY = 'letokruh_contacts_v1';
 const LOCAL_STORAGE_ORGS_KEY = 'letokruh_orgs_v1';
+const LOGGED_IN_MEMBER_KEY = 'letokruh_logged_in_member_id';
 
 // Bezpečné načtení z localStorage
 function getLocalContacts(): Contact[] {
@@ -152,6 +153,63 @@ export const contactsService = {
     } catch (err) {
       console.warn('Failed deleting from Firestore:', err);
     }
+  },
+
+  // Zabezpečená relace člena (kdo je přihlášený do osobního profilu)
+  getLoggedInMember(): Contact | null {
+    if (typeof window === 'undefined') return null;
+    const memberId = localStorage.getItem(LOGGED_IN_MEMBER_KEY);
+    if (!memberId) return null;
+    const contacts = getLocalContacts();
+    return contacts.find(c => c.id === memberId) || null;
+  },
+
+  setLoggedInMember(contactId: string | null): void {
+    if (typeof window === 'undefined') return;
+    if (contactId) {
+      localStorage.setItem(LOGGED_IN_MEMBER_KEY, contactId);
+    } else {
+      localStorage.removeItem(LOGGED_IN_MEMBER_KEY);
+    }
+  },
+
+  logoutMember(): void {
+    if (typeof window === 'undefined') return;
+    localStorage.removeItem(LOGGED_IN_MEMBER_KEY);
+  },
+
+  async loginMember(email: string, password?: string): Promise<{ success: boolean; contact?: Contact; error?: string }> {
+    const cleanEmail = email.trim().toLowerCase();
+    const contacts = await this.getContacts();
+    const contact = contacts.find(c => c.email && c.email.trim().toLowerCase() === cleanEmail);
+
+    if (!contact) {
+      return {
+        success: false,
+        error: 'Uživatel s tímto e-mailem nebyl v databázi Letokruhu nalezen. Vyplňte prosím nejdříve registrační dotazník.'
+      };
+    }
+
+    // Pokud ještě nemá zapsané heslo, nastavíme mu ho při prvním přihlášení
+    if (!contact.password) {
+      if (password && password.trim().length >= 4) {
+        contact.password = password.trim();
+        await this.saveContact({ ...contact, firstName: contact.firstName, lastName: contact.lastName });
+      } else {
+        return {
+          success: false,
+          error: 'Při prvním přihlášení zadejte heslo o délce alespoň 4 znaky pro zabezpečení vašeho účtu.'
+        };
+      }
+    } else {
+      // Pokud heslo má, ověříme ho
+      if (password && contact.password !== password.trim()) {
+        return { success: false, error: 'Zadané heslo není správné.' };
+      }
+    }
+
+    this.setLoggedInMember(contact.id);
+    return { success: true, contact };
   },
 
   async getOrganizations(): Promise<Organization[]> {

@@ -86,6 +86,22 @@ export default function Navbar({ activeTab, setActiveTab, contactsCount, orgsCou
               <span className="hidden sm:inline">Import z tabulek</span>
               <span className="sm:hidden">Import</span>
             </button>
+
+            <Link
+              href="/dotaznik"
+              className="flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-bold text-amber-900 bg-amber-50 hover:bg-amber-100 border border-amber-200 transition"
+              title="Otevřít veřejný online dotazník pro nové členy"
+            >
+              <span>Online dotazník</span>
+            </Link>
+
+            <Link
+              href="/profil"
+              className="hidden lg:flex items-center gap-1.5 px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 hover:bg-[#faf6f2] transition"
+              title="Osobní profily členů"
+            >
+              <span>Profily</span>
+            </Link>
           </nav>
 
           {/* Uživatelský profil a odkaz na přihlášení */}

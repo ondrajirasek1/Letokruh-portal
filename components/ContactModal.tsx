@@ -551,7 +551,7 @@ export default function ContactModal({
 
               {/* Bydliště a adresa */}
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-2 border-t border-gray-100">
-                <div className="sm:col-span-5">
+                <div className="sm:col-span-5 flex flex-col justify-end">
                   <label className="block font-semibold text-gray-600 mb-1">Ulice a č.p.</label>
                   <input
                     type="text"
@@ -561,7 +561,7 @@ export default function ContactModal({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
                   />
                 </div>
-                <div className="sm:col-span-3">
+                <div className="sm:col-span-3 flex flex-col justify-end">
                   <label className="block font-semibold text-gray-600 mb-1">Město</label>
                   <input
                     type="text"
@@ -571,7 +571,7 @@ export default function ContactModal({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 flex flex-col justify-end">
                   <label className="block font-semibold text-gray-600 mb-1">Městská část</label>
                   <input
                     type="text"
@@ -581,7 +581,7 @@ export default function ContactModal({
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
                   />
                 </div>
-                <div className="sm:col-span-2">
+                <div className="sm:col-span-2 flex flex-col justify-end">
                   <label className="block font-semibold text-gray-600 mb-1">PSČ</label>
                   <input
                     type="text"

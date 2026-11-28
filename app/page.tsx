@@ -18,10 +18,16 @@ export default function Home() {
           </div>
           <div className="flex items-center gap-3">
             <Link
-              href="/login"
-              className="text-sm font-semibold text-[#43382d] hover:text-[#cb2f1d] px-3 py-2 transition"
+              href="/dotaznik"
+              className="text-sm font-semibold text-[#cb2f1d] hover:bg-[#faebe8] px-3 py-2 rounded-xl transition"
             >
-              Přihlášení dobrovolníka
+              Online dotazník
+            </Link>
+            <Link
+              href="/profil"
+              className="text-sm font-semibold text-[#43382d] hover:text-[#cb2f1d] px-3 py-2 transition hidden sm:inline"
+            >
+              Můj profil
             </Link>
             <Link
               href="/dashboard"
@@ -44,24 +50,31 @@ export default function Home() {
         </h1>
 
         <p className="text-base sm:text-lg text-gray-600 max-w-2xl mb-8 leading-relaxed">
-          Už žádné přepisování mezi Google tabulkami. Centrální správa dobrovolníků, klientů, 
+          Už žádné přepisování mezi Google tabulkami. Centrální správa dobrovolníků, klientů,
           přijímajících organizací, dárců i mediálních kontaktů na jednom místě.
         </p>
 
         <div className="flex flex-col sm:flex-row items-center gap-4 mb-16">
           <Link
-            href="/dashboard"
+            href="/dotaznik"
             className="w-full sm:w-auto px-8 py-3.5 bg-[#cb2f1d] text-white font-bold rounded-xl text-base hover:bg-[#a92011] transition shadow-md flex items-center justify-center gap-2"
           >
-            <span>Otevřít CRM Adresář</span>
+            <span>Vyplnit online dotazník / Registrace</span>
             <ArrowRight className="w-5 h-5" />
           </Link>
 
           <Link
-            href="/login"
-            className="w-full sm:w-auto px-6 py-3.5 bg-white text-[#43382d] font-bold rounded-xl text-base border border-[#eaddd3] hover:bg-[#faf6f2] transition shadow-xs"
+            href="/dashboard"
+            className="w-full sm:w-auto px-6 py-3.5 bg-white text-[#43382d] font-bold rounded-xl text-base border border-[#eaddd3] hover:bg-[#faf6f2] transition shadow-xs flex items-center justify-center gap-2"
           >
-            Registrace / Portál dobrovolníka
+            <span>Správa kontaktů v CRM</span>
+          </Link>
+
+          <Link
+            href="/profil"
+            className="w-full sm:w-auto px-6 py-3.5 bg-gray-50 text-gray-700 font-bold rounded-xl text-base border border-gray-200 hover:bg-gray-100 transition shadow-xs flex items-center justify-center gap-2"
+          >
+            <span>Osobní profil člena</span>
           </Link>
         </div>
 
