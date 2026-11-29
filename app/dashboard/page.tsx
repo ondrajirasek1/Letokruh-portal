@@ -42,6 +42,7 @@ export default function DashboardPage() {
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('all');
+  const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const [onlyUntrained, setOnlyUntrained] = useState(false);
 
   // Modální okna
@@ -173,6 +174,16 @@ export default function DashboardPage() {
         }
       }
 
+      // Pobočka filtr (B/M - Bořislavka / Michelská)
+      if (selectedBranch !== 'all') {
+        const cBranch = (c.mb || '').toLowerCase();
+        if (selectedBranch === 'B') {
+          if (!cBranch.includes('b') && !cBranch.includes('boř') && !cBranch.includes('bor')) return false;
+        } else if (selectedBranch === 'M') {
+          if (!cBranch.includes('m') && !cBranch.includes('mich')) return false;
+        }
+      }
+
       // Jen neproškolení dobrovolníci
       if (onlyUntrained) {
         if (!c.roles?.includes('dobrovolnik') || c.training?.completed) {
@@ -182,7 +193,7 @@ export default function DashboardPage() {
 
       return true;
     });
-  }, [contacts, searchQuery, selectedRole, selectedStatus, selectedDistrict, onlyUntrained]);
+  }, [contacts, searchQuery, selectedRole, selectedStatus, selectedDistrict, selectedBranch, onlyUntrained]);
 
   // Uložení kontaktu
   const handleSaveContact = async (contactData: any) => {
@@ -407,6 +418,20 @@ export default function DashboardPage() {
               {/* Sekundární filtry: Městská část, Stav, Školení */}
               <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-gray-100 text-xs text-gray-600">
                 <div className="flex items-center gap-1.5">
+                  <Building2 className="w-3.5 h-3.5 text-amber-600" />
+                  <span className="font-bold text-[#43382d]">Pobočka (B/M):</span>
+                  <select
+                    value={selectedBranch}
+                    onChange={(e) => setSelectedBranch(e.target.value)}
+                    className="bg-amber-50/70 border border-amber-300 font-bold text-[#43382d] rounded-md px-2 py-1 outline-none text-xs"
+                  >
+                    <option value="all">Všechny pobočky (B i M)</option>
+                    <option value="B">Bořislavka (B)</option>
+                    <option value="M">Michelská (M)</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-gray-400" />
                   <span>Lokalita:</span>
                   <select
@@ -512,11 +537,39 @@ export default function DashboardPage() {
                               return (
                                 <td 
                                   key={col.key} 
-                                  className={`py-3 px-4 ${col.key === 'status' ? 'whitespace-nowrap min-w-[120px]' : ''}`}
+                                  className={`py-3 px-4 ${col.key === 'status' || col.key === 'mb' ? 'whitespace-nowrap min-w-[110px]' : ''}`}
                                 >
                                   {/* Vykreslení konkrétní buňky podle klíče sloupce */}
                                   {(() => {
                                     switch (col.key) {
+                                      case 'mb': {
+                                        if (!c.mb) return <span className="text-gray-400 text-xs">—</span>;
+                                        const lower = c.mb.toLowerCase();
+                                        const isB = lower.includes('b') || lower.includes('boř') || lower.includes('bor');
+                                        const isM = lower.includes('m') || lower.includes('mich');
+                                        if (isB) {
+                                          return (
+                                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-amber-50 text-amber-800 border border-amber-200 whitespace-nowrap">
+                                              <span className="w-1.5 h-1.5 rounded-full bg-amber-500"></span>
+                                              Bořislavka (B)
+                                            </span>
+                                          );
+                                        }
+                                        if (isM) {
+                                          return (
+                                            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[11px] font-bold bg-purple-50 text-purple-800 border border-purple-200 whitespace-nowrap">
+                                              <span className="w-1.5 h-1.5 rounded-full bg-purple-500"></span>
+                                              Michelská (M)
+                                            </span>
+                                          );
+                                        }
+                                        return (
+                                          <span className="inline-flex items-center px-2 py-0.5 rounded-md text-[11px] font-semibold bg-gray-100 text-gray-700 border border-gray-200 whitespace-nowrap">
+                                            {c.mb}
+                                          </span>
+                                        );
+                                      }
+
                                       case 'sequenceNumber':
                                         return (
                                           <span className="font-mono font-bold text-xs text-gray-700 bg-gray-100 px-2 py-0.5 rounded">

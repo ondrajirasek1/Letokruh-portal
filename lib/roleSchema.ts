@@ -117,7 +117,7 @@ export interface FieldDefinition {
 export const UNIFIED_FIELDS: FieldDefinition[] = [
   {
     key: 'mb',
-    label: 'M/B',
+    label: 'Pobočka (B/M)',
     isOnlineProfile: false,
     type: 'text',
     roles: {
@@ -1101,6 +1101,7 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
     case 'aktivni_dobrovolnik':
       return [
         { key: 'sequenceNumber', label: 'Číslo' },
+        { key: 'mb', label: 'Pobočka' },
         { key: 'fullName', label: 'Jméno dobrovolníka' },
         { key: 'age', label: 'Věk' },
         { key: 'phone', label: 'Telefon' },
@@ -1116,6 +1117,7 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
     case 'neaktivni_dobrovolnik':
       return [
         { key: 'sequenceNumber', label: 'Číslo' },
+        { key: 'mb', label: 'Pobočka' },
         { key: 'fullName', label: 'Jméno dobrovolníka' },
         { key: 'age', label: 'Věk' },
         { key: 'phone', label: 'Telefon' },
@@ -1128,6 +1130,7 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
 
     case 'zajemce':
       return [
+        { key: 'mb', label: 'Pobočka' },
         { key: 'fullName', label: 'Zájemce' },
         { key: 'age', label: 'Věk' },
         { key: 'phone', label: 'Telefon' },
@@ -1143,6 +1146,7 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
 
     case 'prijimajici_osoba':
       return [
+        { key: 'mb', label: 'Pobočka' },
         { key: 'fullName', label: 'Jméno klienta' },
         { key: 'age', label: 'Věk' },
         { key: 'phone', label: 'Telefon' },
@@ -1192,6 +1196,7 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
     case 'ostatni':
     default:
       return [
+        { key: 'mb', label: 'Pobočka' },
         { key: 'fullName', label: 'Jméno a příjmení' },
         { key: 'roles', label: 'Role' },
         { key: 'orgName', label: 'Organizace' },

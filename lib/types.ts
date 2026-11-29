@@ -227,3 +227,20 @@ export const STATUS_LABELS: Record<ContactStatus, { label: string; color: string
   pozastaveno: { label: 'Pozastaveno', color: 'bg-amber-50 text-amber-700 border-amber-300' },
   archivovano: { label: 'Archivováno', color: 'bg-red-50 text-red-700 border-red-300' },
 };
+
+// Pobočky Letokruhu (B = Bořislavka, M = Michelská)
+export const BRANCH_LABELS: Record<string, { label: string; short: 'B' | 'M'; color: string }> = {
+  B: { label: 'Bořislavka', short: 'B', color: 'bg-amber-50 text-amber-800 border-amber-300' },
+  M: { label: 'Michelská', short: 'M', color: 'bg-purple-50 text-purple-800 border-purple-300' },
+  Bořislavka: { label: 'Bořislavka', short: 'B', color: 'bg-amber-50 text-amber-800 border-amber-300' },
+  Michelská: { label: 'Michelská', short: 'M', color: 'bg-purple-50 text-purple-800 border-purple-300' },
+};
+
+export function normalizeBranch(val?: string): 'Bořislavka' | 'Michelská' | undefined {
+  if (!val) return undefined;
+  const s = val.trim().toLowerCase();
+  if (s === 'b' || s.startsWith('boř') || s.startsWith('bor')) return 'Bořislavka';
+  if (s === 'm' || s.startsWith('mich')) return 'Michelská';
+  return undefined;
+}
+

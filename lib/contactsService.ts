@@ -1,4 +1,13 @@
 import { Contact, Organization, ContactRole, ContactStatus, OrganizationType } from './types';
+
+// Pomocná funkce pro rozpoznání a normalizaci pobočky (Bořislavka / Michelská)
+export function normalizeBranch(val?: string): 'Bořislavka' | 'Michelská' | undefined {
+  if (!val) return undefined;
+  const s = val.trim().toLowerCase();
+  if (s === 'b' || s.startsWith('boř') || s.startsWith('bor')) return 'Bořislavka';
+  if (s === 'm' || s.startsWith('mich')) return 'Michelská';
+  return undefined;
+}
 import { calculateAge, CanonicalRole } from './roleSchema';
 import { INITIAL_CONTACTS, INITIAL_ORGANIZATIONS } from './mockData';
 import { db } from './firebase';
@@ -290,6 +299,26 @@ export const contactsService = {
     return removedCount;
   },
 
+  // Změna role a stavu pro naposledy importované kontakty (např. rychlá oprava na Aktivní dobrovolníky)
+  changeImportedContactsRole(newRole: ContactRole = 'aktivni_dobrovolnik', newStatus: ContactStatus = 'aktivni'): number {
+    const contacts = getLocalContacts();
+    let updatedCount = 0;
+    const updated = contacts.map(c => {
+      if (c.id.startsWith('imp-')) {
+        updatedCount++;
+        return {
+          ...c,
+          roles: [newRole],
+          status: newStatus,
+          updatedAt: new Date().toISOString()
+        };
+      }
+      return c;
+    });
+    saveLocalContacts(updated);
+    return updatedCount;
+  },
+
   // Reset kontaktů na původní ukázková data
   resetToInitialContacts(): void {
     if (typeof window !== 'undefined') {
@@ -301,6 +330,7 @@ export const contactsService = {
   exportToCSV(contacts: Contact[]): string {
     const headers = [
       'Pořadové číslo',
+      'Pobočka (B/M)',
       'Jméno',
       'Příjmení',
       'Název organizace',
@@ -333,6 +363,7 @@ export const contactsService = {
 
     const rows = contacts.map(c => [
       c.sequenceNumber || '',
+      c.mb || '',
       `"${(c.firstName || '').replace(/"/g, '""')}"`,
       `"${(c.lastName || '').replace(/"/g, '""')}"`,
       `"${(c.orgName || c.organizationName || '').replace(/"/g, '""')}"`,
@@ -369,10 +400,26 @@ export const contactsService = {
   },
 
   // Import CSV dat z tabulek Google Sheets / Excel
-  parseAndImportCSV(csvText: string): { importedCount: number; errors: string[] } {
+  parseAndImportCSV(
+    csvText: string,
+    context?: {
+      sheetName?: string;
+      fileName?: string;
+      targetRole?: ContactRole | 'auto';
+      targetStatus?: ContactStatus | 'auto';
+    }
+  ): { importedCount: number; errors: string[] } {
     const errors: string[] = [];
     if (!csvText || !csvText.trim()) {
       return { importedCount: 0, errors: ['Soubor je prázdný'] };
+    }
+
+    // Ochrana před binárními soubory (např. starší pokus o nahrání Excelu jako text)
+    if (csvText.startsWith('PK\x03\x04') || csvText.includes('\u0000') || (csvText.length > 50 && (csvText.match(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g) || []).length > 5)) {
+      return { 
+        importedCount: 0, 
+        errors: ['Soubor byl načten jako binární data. Obnovte prosím stránku v prohlížeči (Ctrl+F5 nebo F5) pro aktivaci nového Excel importéru.'] 
+      };
     }
 
     // Detekce oddělovače (středník nebo čárka)
@@ -380,6 +427,40 @@ export const contactsService = {
     const semicolonCount = (first500.match(/;/g) || []).length;
     const commaCount = (first500.match(/,/g) || []).length;
     const delimiter = semicolonCount >= commaCount ? ';' : ',';
+
+    // Inteligentní rozpoznání výchozí role a stavu podle kontextu listu/souboru
+    let sheetDefaultRole: ContactRole | null = null;
+    let sheetDefaultStatus: ContactStatus | null = null;
+
+    if (context?.targetRole && context.targetRole !== 'auto') {
+      sheetDefaultRole = context.targetRole;
+      if (context.targetStatus && context.targetStatus !== 'auto') {
+        sheetDefaultStatus = context.targetStatus;
+      } else {
+        sheetDefaultStatus = context.targetRole === 'zajemce' ? 'novy_zajemce' : (context.targetRole === 'neaktivni_dobrovolnik' ? 'neaktivni' : 'aktivni');
+      }
+    } else {
+      const combinedContext = `${context?.sheetName || ''} ${context?.fileName || ''} ${first500}`.toLowerCase();
+      if (combinedContext.includes('aktivní') || combinedContext.includes('aktivni')) {
+        sheetDefaultRole = 'aktivni_dobrovolnik';
+        sheetDefaultStatus = 'aktivni';
+      } else if (combinedContext.includes('neaktivní') || combinedContext.includes('neaktivni') || combinedContext.includes('býval') || combinedContext.includes('byval')) {
+        sheetDefaultRole = 'neaktivni_dobrovolnik';
+        sheetDefaultStatus = 'neaktivni';
+      } else if (combinedContext.includes('zájem') || combinedContext.includes('zajem')) {
+        sheetDefaultRole = 'zajemce';
+        sheetDefaultStatus = 'novy_zajemce';
+      } else if (combinedContext.includes('přijímající') || combinedContext.includes('prijimajici') || combinedContext.includes('klient') || combinedContext.includes('senior')) {
+        sheetDefaultRole = 'prijimajici_osoba';
+        sheetDefaultStatus = 'aktivni';
+      } else if (combinedContext.includes('organizac') || combinedContext.includes('partner')) {
+        sheetDefaultRole = 'organizace';
+        sheetDefaultStatus = 'aktivni';
+      } else if (combinedContext.includes('dár') || combinedContext.includes('dar')) {
+        sheetDefaultRole = 'darce';
+        sheetDefaultStatus = 'aktivni';
+      }
+    }
 
     const allRows = parseCSV(csvText, delimiter);
     if (allRows.length < 2) {
@@ -411,6 +492,7 @@ export const contactsService = {
 
     // Namapování sloupců podle sjednocené matrice Letokruhu
     const colIndex = {
+      mb: header.findIndex(h => h === 'm/b' || h === 'b/m' || h === 'mb' || h === 'bm' || h.includes('m/b') || h.includes('b/m') || h.includes('pobočk') || h.includes('středisk')),
       sequenceNumber: header.findIndex(h => h.includes('pořadové') || h.includes('poradove') || h.includes('číslo') || h.includes('cislo')),
       firstName: header.findIndex(h => (h.includes('jméno') || h.includes('jmeno') || h.includes('first')) && !h.includes('příjmení') && !h.includes('prijmeni') && !h.includes('celé') && !h.includes('cele')),
       lastName: header.findIndex(h => h.includes('příjmení') || h.includes('prijmeni') || h.includes('last')),
@@ -586,6 +668,8 @@ export const contactsService = {
         }
 
         const sequenceNumber = colIndex.sequenceNumber >= 0 ? (row[colIndex.sequenceNumber]?.trim() || '') : '';
+        const rawMb = colIndex.mb >= 0 ? (row[colIndex.mb]?.trim() || '') : '';
+        const mb = normalizeBranch(rawMb) || (rawMb.toUpperCase() === 'B' ? 'Bořislavka' : rawMb.toUpperCase() === 'M' ? 'Michelská' : (rawMb || undefined));
         const rc = colIndex.rc >= 0 ? (row[colIndex.rc]?.trim() || '') : '';
         const street = colIndex.street >= 0 ? (row[colIndex.street]?.trim() || '') : '';
         const zip = colIndex.zip >= 0 ? (row[colIndex.zip]?.trim() || '') : '';
@@ -605,7 +689,7 @@ export const contactsService = {
         const dobroklub = colIndex.dobroklubMemberInterest >= 0 ? /ano|true|1/i.test(row[colIndex.dobroklubMemberInterest]) : false;
 
         // Určení role
-        let roles: ContactRole[] = ['zajemce'];
+        let roles: ContactRole[] = sheetDefaultRole ? [sheetDefaultRole] : ['zajemce'];
         if (colIndex.role >= 0 && row[colIndex.role]) {
           const rStr = row[colIndex.role].toLowerCase();
           const detected: ContactRole[] = [];
@@ -621,8 +705,8 @@ export const contactsService = {
           if (rStr.includes('org')) detected.push('organizace');
           if (rStr.includes('přátel') || rStr.includes('pratel') || rStr.includes('akce')) detected.push('pratele_letokruhu');
           if (detected.length > 0) roles = detected;
-        } else {
-          // Heuristická detekce role
+        } else if (!sheetDefaultRole) {
+          // Heuristická detekce role pouze pokud nemáme předem danou roli z listu nebo nastavení
           if (reasonNeedsVolunteer) roles = ['prijimajici_osoba'];
           else if (sequenceNumber || contractDate) roles = ['aktivni_dobrovolnik'];
           else if (actionsEvents || dobroklub) roles = ['pratele_letokruhu'];
@@ -630,7 +714,7 @@ export const contactsService = {
         }
 
         // Určení stavu
-        let status: ContactStatus = 'novy_zajemce';
+        let status: ContactStatus = sheetDefaultStatus || (roles.includes('aktivni_dobrovolnik') ? 'aktivni' : 'novy_zajemce');
         const combinedNotes = (notes + ' ' + (colIndex.handledHow >= 0 ? row[colIndex.handledHow] : '')).toLowerCase();
         if (combinedNotes.includes('nepoužiteln') || combinedNotes.includes('neozval') || combinedNotes.includes('odmítl') || roles.includes('neaktivni_dobrovolnik')) {
           status = 'neaktivni';
@@ -647,6 +731,7 @@ export const contactsService = {
           age,
           rc: rc || undefined,
           sequenceNumber: sequenceNumber || undefined,
+          mb: mb || undefined,
           email,
           phone,
           street: street || undefined,

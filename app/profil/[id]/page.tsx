@@ -55,6 +55,7 @@ export default function ProfilDetailComponent() {
   const [zip, setZip] = useState('');
   const [website, setWebsite] = useState('');
   const [secondaryContact, setSecondaryContact] = useState('');
+  const [mb, setMb] = useState('');
   const [profession, setProfession] = useState('');
   const [education, setEducation] = useState('');
   const [interests, setInterests] = useState('');
@@ -99,6 +100,7 @@ export default function ProfilDetailComponent() {
           setZip(found.zip || '');
           setWebsite(found.website || '');
           setSecondaryContact(found.secondaryContact || '');
+          setMb(found.mb || '');
           setProfession(found.profession || '');
           setEducation(found.education || '');
           setInterests(found.interests || '');
@@ -191,6 +193,7 @@ export default function ProfilDetailComponent() {
         zip: zip.trim(),
         website: website.trim() || undefined,
         secondaryContact: secondaryContact.trim() || undefined,
+        mb: mb.trim() || undefined,
         profession: profession.trim() || undefined,
         education: education.trim() || undefined,
         interests: interests.trim() || undefined,
@@ -561,6 +564,19 @@ export default function ProfilDetailComponent() {
                   />
                 </div>
 
+                <div className="sm:col-span-6 flex flex-col justify-end">
+                  <label className="block font-semibold text-gray-700 mb-1">Pobočka Letokruhu (B/M)</label>
+                  <select
+                    value={mb}
+                    onChange={(e) => setMb(e.target.value)}
+                    className={inputClasses}
+                  >
+                    <option value="">— Neurčeno —</option>
+                    <option value="Bořislavka">🏢 Bořislavka (B)</option>
+                    <option value="Michelská">🏢 Michelská (M)</option>
+                  </select>
+                </div>
+
                 <div className="sm:col-span-6">
                   <label className="block font-semibold text-gray-700 mb-1">Profese / Vzdělání</label>
                   <input
@@ -736,6 +752,10 @@ export default function ProfilDetailComponent() {
               )}
 
               <div className="space-y-1.5 pt-1 text-gray-600 border-t border-gray-100">
+                <div className="flex justify-between">
+                  <span>Pobočka (B/M):</span>
+                  <strong className="text-gray-800">{contact.mb || '—'}</strong>
+                </div>
                 <div className="flex justify-between">
                   <span>MČ působení:</span>
                   <strong className="text-gray-800">{contact.volunteerDistrict || contact.district || 'Praha'}</strong>

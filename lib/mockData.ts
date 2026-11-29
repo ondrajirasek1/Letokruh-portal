@@ -84,6 +84,7 @@ export const INITIAL_CONTACTS: Contact[] = [
     city: 'Praha 6',
     zip: '169 00',
     district: 'Břevnov',
+    mb: 'Bořislavka',
     roles: ['dobrovolnik', 'darce'],
     status: 'aktivni',
     training: {
@@ -116,6 +117,7 @@ export const INITIAL_CONTACTS: Contact[] = [
     city: 'Praha 6',
     zip: '160 00',
     district: 'Bubeneč',
+    mb: 'Bořislavka',
     roles: ['dobrovolnik'],
     status: 'aktivni',
     training: {
@@ -142,6 +144,7 @@ export const INITIAL_CONTACTS: Contact[] = [
     city: 'Praha 6',
     zip: '169 00',
     district: 'Břevnov',
+    mb: 'Michelská',
     roles: ['prijimajici_osoba'],
     status: 'aktivni',
     organizationId: 'org-1',
@@ -162,6 +165,7 @@ export const INITIAL_CONTACTS: Contact[] = [
     city: 'Praha 6',
     zip: '160 00',
     district: 'Dejvice',
+    mb: 'Bořislavka',
     roles: ['dobrovolnik'],
     status: 'novy_zajemce',
     training: {

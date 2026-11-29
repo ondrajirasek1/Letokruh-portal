@@ -96,6 +96,7 @@ export default function DotaznikPage() {
   const [website, setWebsite] = useState('');
   const [secondaryContact, setSecondaryContact] = useState('');
   const [newsletter, setNewsletter] = useState(true);
+  const [mb, setMb] = useState('Bořislavka');
 
   // Přihlašovací údaje pro profil člena
   const [password, setPassword] = useState('');
@@ -169,6 +170,7 @@ export default function DotaznikPage() {
         city: city.trim(),
         district: district.trim(),
         zip: zip.trim(),
+        mb: mb || undefined,
         website: website.trim() || undefined,
         secondaryContact: secondaryContact.trim() || undefined,
         newsletter,
@@ -270,6 +272,7 @@ export default function DotaznikPage() {
               {email && <p><strong>Přihlašovací e-mail:</strong> {email}</p>}
               {phone && <p><strong>Telefon:</strong> {phone}</p>}
               {computedAge && <p><strong>Věk:</strong> {computedAge} let</p>}
+              <p><strong>Pobočka:</strong> {mb}</p>
               <p><strong>Role:</strong> {ROLE_OPTIONS.find(r => r.id === selectedRole)?.badge}</p>
             </div>
 
@@ -503,6 +506,18 @@ export default function DotaznikPage() {
                       placeholder="Břevnov / Dejvice..."
                       className={inputClasses}
                     />
+                  </div>
+
+                  <div className="sm:col-span-6 flex flex-col justify-end">
+                    <label className="block font-semibold text-gray-700 mb-1">Pobočka Letokruhu (B/M)</label>
+                    <select
+                      value={mb}
+                      onChange={(e) => setMb(e.target.value)}
+                      className={inputClasses}
+                    >
+                      <option value="Bořislavka">🏢 Bořislavka (B)</option>
+                      <option value="Michelská">🏢 Michelská (M)</option>
+                    </select>
                   </div>
 
                   {(selectedRole === 'organizace' || selectedRole === 'darce') && (

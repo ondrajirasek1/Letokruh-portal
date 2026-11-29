@@ -757,6 +757,19 @@ export default function ContactModal({
 
               <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
                 <div className="sm:col-span-3">
+                  <label className="block font-semibold text-gray-700 mb-1">Pobočka (B/M)</label>
+                  <select
+                    value={mb}
+                    onChange={(e) => setMb(e.target.value)}
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none bg-white text-gray-900 font-medium"
+                  >
+                    <option value="">— Neurčeno —</option>
+                    <option value="Bořislavka">Bořislavka (B)</option>
+                    <option value="Michelská">Michelská (M)</option>
+                  </select>
+                </div>
+
+                <div className="sm:col-span-3">
                   <label className="block font-semibold text-gray-600 mb-1">Pořadové číslo</label>
                   <input
                     type="text"
