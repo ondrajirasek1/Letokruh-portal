@@ -27,12 +27,21 @@ const LOCAL_STORAGE_UNSYNCED_KEY = 'letokruh_unsynced_ids_v1';
 const LOCAL_STORAGE_DELETED_KEY = 'letokruh_deleted_ids_v1';
 const LOGGED_IN_MEMBER_KEY = 'letokruh_logged_in_member_id';
 
-// Firestore odmítá hodnoty `undefined`, proto je před zápisem odstraníme
-function stripUndefined<T extends Record<string, any>>(obj: T): Record<string, any> {
+// Firestore odmítá hodnoty `undefined` (i ve vnořených objektech), proto je rekurzivně odstraníme
+function stripUndefined<T>(value: T): any {
+  if (value === undefined) return undefined;
+  if (value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map(item => stripUndefined(item)).filter(item => item !== undefined);
+  }
+  // Zachovat speciální objekty Firestore (např. serverTimestamp / FieldValue)
+  if (Object.getPrototypeOf(value) !== Object.prototype) {
+    return value;
+  }
   const result: Record<string, any> = {};
-  for (const [k, v] of Object.entries(obj)) {
+  for (const [k, v] of Object.entries(value)) {
     if (v !== undefined) {
-      result[k] = v;
+      result[k] = stripUndefined(v);
     }
   }
   return result;
@@ -403,6 +412,68 @@ export const contactsService = {
     }
 
     return persisted.length;
+  },
+
+  // Jednorázové nahrání všech aktuálních kontaktů a organizací z prohlížeče do Firebase Firestore
+  async syncAllLocalToFirestore(): Promise<{ contactsSynced: number; orgsSynced: number; error?: string }> {
+    if (!db) {
+      return { contactsSynced: 0, orgsSynced: 0, error: 'Firebase Firestore není připojený.' };
+    }
+
+    const deletedIds = getIdSet(LOCAL_STORAGE_DELETED_KEY);
+    const localContacts = getLocalContacts().filter(c => !deletedIds.has(c.id));
+    const localOrgs = getLocalOrgs();
+
+    try {
+      // 1. Nahrát všechny kontakty po dávkách (max 400 na batch)
+      for (let i = 0; i < localContacts.length; i += 400) {
+        const chunk = localContacts.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const contact of chunk) {
+          batch.set(
+            doc(db, 'contacts', contact.id),
+            stripUndefined({
+              ...contact,
+              updatedAt: serverTimestamp(),
+            }),
+            { merge: true }
+          );
+        }
+        await batch.commit();
+      }
+
+      // 2. Nahrát všechny organizace
+      for (let i = 0; i < localOrgs.length; i += 400) {
+        const chunk = localOrgs.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const org of chunk) {
+          batch.set(doc(db, 'organizations', org.id), stripUndefined(org), { merge: true });
+        }
+        await batch.commit();
+      }
+
+      // 3. Promazat ve Firestore případné dříve smazané záznamy
+      const deletedList = Array.from(deletedIds);
+      for (let i = 0; i < deletedList.length; i += 400) {
+        const chunk = deletedList.slice(i, i + 400);
+        const batch = writeBatch(db);
+        for (const id of chunk) {
+          batch.delete(doc(db, 'contacts', id));
+        }
+        await batch.commit();
+      }
+
+      clearUnsynced(localContacts.map(c => c.id));
+      clearDeleted(deletedList);
+
+      return { contactsSynced: localContacts.length, orgsSynced: localOrgs.length };
+    } catch (err: any) {
+      return {
+        contactsSynced: 0,
+        orgsSynced: 0,
+        error: err?.message || 'Nepodařilo se zapsat do Firebase Firestore.',
+      };
+    }
   },
 
   // Smazat všechny kontakty vytvořené CSV importem (z localStorage i z Firestore)

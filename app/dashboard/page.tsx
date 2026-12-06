@@ -28,7 +28,8 @@ import {
   Trash2,
   Building,
   Sparkles,
-  ExternalLink
+  ExternalLink,
+  Database
 } from 'lucide-react';
 
 export default function DashboardPage() {
@@ -53,6 +54,8 @@ export default function DashboardPage() {
   const [editingOrg, setEditingOrg] = useState<Organization | null>(null);
 
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
+  const [syncingFirebase, setSyncingFirebase] = useState(false);
+  const [syncMessage, setSyncMessage] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   // Načtení dat
   const loadData = async () => {
@@ -242,6 +245,29 @@ export default function DashboardPage() {
     document.body.removeChild(link);
   };
 
+  // Nahrání všech lokálních kontaktů a organizací do Firebase Firestore
+  const handleSyncToFirebase = async () => {
+    setSyncingFirebase(true);
+    setSyncMessage(null);
+    try {
+      const res = await contactsService.syncAllLocalToFirestore();
+      if (res.error) {
+        setSyncMessage({
+          type: 'err',
+          text: `Nepodařilo se nahrát do Firebase: ${res.error}`,
+        });
+      } else {
+        setSyncMessage({
+          type: 'ok',
+          text: `Úspěšně nahráno do Firebase: ${res.contactsSynced} kontaktů a ${res.orgsSynced} organizací.`,
+        });
+        await loadData();
+      }
+    } finally {
+      setSyncingFirebase(false);
+    }
+  };
+
   return (
     <div className="min-h-screen bg-[#faf6f2] flex flex-col font-sans">
       <Navbar
@@ -368,6 +394,18 @@ export default function DashboardPage() {
                     <span className="hidden sm:inline">Export CSV</span>
                   </button>
 
+                  <button
+                    onClick={handleSyncToFirebase}
+                    disabled={syncingFirebase}
+                    className="flex items-center gap-1.5 px-3 py-2.5 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 rounded-xl text-sm font-semibold transition disabled:opacity-50"
+                    title="Nahrát všechny aktuální kontakty a organizace do cloudové databáze Firebase Firestore"
+                  >
+                    <Database className="w-4 h-4 text-emerald-600" />
+                    <span className="hidden sm:inline">
+                      {syncingFirebase ? 'Nahrávám do Firebase...' : 'Nahrát do Firebase'}
+                    </span>
+                  </button>
+
                   <Link
                     href="/dotaznik"
                     className="flex items-center gap-1.5 px-3 py-2.5 bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-200 rounded-xl text-sm font-semibold transition shadow-xs"
@@ -378,6 +416,25 @@ export default function DashboardPage() {
                   </Link>
                 </div>
               </div>
+
+              {syncMessage && (
+                <div
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
+                    syncMessage.type === 'ok'
+                      ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
+                      : 'bg-red-50 text-red-800 border-red-200'
+                  }`}
+                >
+                  <span>{syncMessage.text}</span>
+                  <button
+                    type="button"
+                    onClick={() => setSyncMessage(null)}
+                    className="text-xs underline opacity-75 hover:opacity-100"
+                  >
+                    Zavřít
+                  </button>
+                </div>
+              )}
 
               {/* Rychlé přepínače podle 10 rolí Letokruhu */}
               <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
