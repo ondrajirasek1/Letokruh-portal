@@ -91,6 +91,7 @@ export default function ContactModal({
   const [criminalRecordStatus, setCriminalRecordStatus] = useState('ještě ne');
   const [childCertificateStatus, setChildCertificateStatus] = useState('ještě ne');
   const [introTrainingStatus, setIntroTrainingStatus] = useState('čeká');
+  const [verificationCall, setVerificationCall] = useState('');
   const [supervision, setSupervision] = useState('');
   const [contractDate, setContractDate] = useState('');
   const [volunteerDistrict, setVolunteerDistrict] = useState('');
@@ -104,6 +105,8 @@ export default function ContactModal({
   const [grantNotes, setGrantNotes] = useState('');
   const [clientInterviewStatus, setClientInterviewStatus] = useState('');
   const [actionsEvents, setActionsEvents] = useState('');
+  const [donorThankYouStatus, setDonorThankYouStatus] = useState('');
+  const [ecomailTemplate, setEcomailTemplate] = useState('');
   const [mb, setMb] = useState('');
 
   const [loading, setLoading] = useState(false);
@@ -161,6 +164,7 @@ export default function ContactModal({
       setCriminalRecordStatus(contact.criminalRecordStatus || 'ještě ne');
       setChildCertificateStatus(contact.childCertificateStatus || 'ještě ne');
       setIntroTrainingStatus(contact.introTrainingStatus || (contact.training?.completed ? 'ano' : 'čeká'));
+      setVerificationCall(contact.verificationCall || '');
       setSupervision(contact.supervision || '');
       setContractDate(contact.contractDate || '');
       setVolunteerDistrict(contact.volunteerDistrict || '');
@@ -174,6 +178,8 @@ export default function ContactModal({
       setGrantNotes(contact.grantNotes || '');
       setClientInterviewStatus(contact.clientInterviewStatus || '');
       setActionsEvents(contact.actionsEvents || '');
+      setDonorThankYouStatus(contact.donorThankYouStatus || '');
+      setEcomailTemplate(contact.ecomailTemplate || '');
       setMb(contact.mb || '');
     } else {
       // Nový kontakt
@@ -224,6 +230,7 @@ export default function ContactModal({
       setCriminalRecordStatus('ještě ne');
       setChildCertificateStatus('ještě ne');
       setIntroTrainingStatus('čeká');
+      setVerificationCall('');
       setSupervision('');
       setContractDate('');
       setVolunteerDistrict('Praha 6');
@@ -237,6 +244,8 @@ export default function ContactModal({
       setGrantNotes('');
       setClientInterviewStatus('');
       setActionsEvents('');
+      setDonorThankYouStatus('');
+      setEcomailTemplate('');
       setMb('');
     }
     setActiveTab('profile');
@@ -311,6 +320,7 @@ export default function ContactModal({
         criminalRecordStatus: criminalRecordStatus.trim() || undefined,
         childCertificateStatus: childCertificateStatus.trim() || undefined,
         introTrainingStatus: introTrainingStatus.trim() || undefined,
+        verificationCall: verificationCall.trim() || undefined,
         supervision: supervision.trim() || undefined,
         contractDate: contractDate || undefined,
         volunteerDistrict: volunteerDistrict.trim() || undefined,
@@ -324,6 +334,8 @@ export default function ContactModal({
         grantNotes: grantNotes.trim() || undefined,
         clientInterviewStatus: clientInterviewStatus.trim() || undefined,
         actionsEvents: actionsEvents.trim() || undefined,
+        donorThankYouStatus: donorThankYouStatus.trim() || undefined,
+        ecomailTemplate: ecomailTemplate.trim() || undefined,
         mb: mb.trim() || undefined,
       });
       onClose();
@@ -945,6 +957,39 @@ export default function ContactModal({
                     value={actionsEvents}
                     onChange={(e) => setActionsEvents(e.target.value)}
                     placeholder="Vánoční setkání, školení..."
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block font-semibold text-gray-600 mb-1">Ověřovací telefonát</label>
+                  <input
+                    type="text"
+                    value={verificationCall}
+                    onChange={(e) => setVerificationCall(e.target.value)}
+                    placeholder="Proběhl / Datum / Poznámka"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block font-semibold text-gray-600 mb-1">Poděkování / Potvrzení o daru</label>
+                  <input
+                    type="text"
+                    value={donorThankYouStatus}
+                    onChange={(e) => setDonorThankYouStatus(e.target.value)}
+                    placeholder="Odesláno / Čeká (pro dárce)"
+                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
+                  />
+                </div>
+
+                <div className="sm:col-span-4">
+                  <label className="block font-semibold text-gray-600 mb-1">Šablona ECOMAIL</label>
+                  <input
+                    type="text"
+                    value={ecomailTemplate}
+                    onChange={(e) => setEcomailTemplate(e.target.value)}
+                    placeholder="Název šablony v Ecomailu"
                     className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none"
                   />
                 </div>

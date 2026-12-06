@@ -5,12 +5,16 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { contactsService } from '@/lib/contactsService';
 import { Contact, ContactRole, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
-import { calculateAge } from '@/lib/roleSchema';
+import { calculateAge, isFieldEnabledForRoles } from '@/lib/roleSchema';
+import RoleProfileFields, {
+  ProfileFormValues,
+  buildProfilePayloadForRoles,
+  contactToProfileValues,
+  createEmptyProfileValues,
+} from '@/components/RoleProfileFields';
 import {
   User,
   Heart,
-  Phone,
-  Mail,
   ArrowLeft,
   CheckCircle2,
   Save,
@@ -18,8 +22,6 @@ import {
   Lock,
   LogOut,
   AlertCircle,
-  Eye,
-  EyeOff
 } from 'lucide-react';
 
 export default function ProfilDetailComponent() {
@@ -41,31 +43,8 @@ export default function ProfilDetailComponent() {
   const [authError, setAuthError] = useState('');
   const [authorizing, setAuthorizing] = useState(false);
 
-  // Editovatelná pole (žlutá políčka z matrice)
-  const [firstName, setFirstName] = useState('');
-  const [lastName, setLastName] = useState('');
-  const [titleBefore, setTitleBefore] = useState('');
-  const [birthDate, setBirthDate] = useState('');
-  const [rc, setRc] = useState('');
-  const [phone, setPhone] = useState('');
-  const [email, setEmail] = useState('');
-  const [street, setStreet] = useState('');
-  const [city, setCity] = useState('');
-  const [district, setDistrict] = useState('');
-  const [zip, setZip] = useState('');
-  const [website, setWebsite] = useState('');
-  const [secondaryContact, setSecondaryContact] = useState('');
-  const [mb, setMb] = useState('');
-  const [profession, setProfession] = useState('');
-  const [education, setEducation] = useState('');
-  const [interests, setInterests] = useState('');
-  const [motivationVolunteering, setMotivationVolunteering] = useState('');
-  const [reasonNeedsVolunteer, setReasonNeedsVolunteer] = useState('');
-  const [availabilitySchedule, setAvailabilitySchedule] = useState('');
-  const [genderPreference, setGenderPreference] = useState('');
-  const [limitations, setLimitations] = useState('');
-  const [dobroklubMemberInterest, setDobroklubMemberInterest] = useState(false);
-  const [newsletter, setNewsletter] = useState(true);
+  // Jednotná editovatelná pole (přesně podle matrice role – stejná jako v dotazníku)
+  const [formValues, setFormValues] = useState<ProfileFormValues>(createEmptyProfileValues);
 
   // Změna hesla v profilu
   const [newPassword, setNewPassword] = useState('');
@@ -73,9 +52,13 @@ export default function ProfilDetailComponent() {
   const [passwordChangeSuccess, setPasswordChangeSuccess] = useState(false);
   const [showPasswordChange, setShowPasswordChange] = useState(false);
 
-  const inputClasses = "w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none text-gray-900 bg-white placeholder:text-gray-400 font-medium transition shadow-2xs";
+  const inputClasses =
+    'w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none text-gray-900 bg-white placeholder:text-gray-400 font-medium transition shadow-2xs';
 
-  // Načtení kontaktu a kontrola přihlášení
+  const handleFieldChange = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]) => {
+    setFormValues(prev => ({ ...prev, [key]: value }));
+  };
+
   useEffect(() => {
     const loadData = async () => {
       if (!contactId) return;
@@ -87,30 +70,7 @@ export default function ProfilDetailComponent() {
         const found = contacts.find(c => c.id === contactId);
         if (found) {
           setContact(found);
-          setFirstName(found.firstName || '');
-          setLastName(found.lastName || '');
-          setTitleBefore(found.titleBefore || '');
-          setBirthDate(found.birthDate || '');
-          setRc(found.rc || '');
-          setPhone(found.phone || '');
-          setEmail(found.email || '');
-          setStreet(found.street || '');
-          setCity(found.city || '');
-          setDistrict(found.district || '');
-          setZip(found.zip || '');
-          setWebsite(found.website || '');
-          setSecondaryContact(found.secondaryContact || '');
-          setMb(found.mb || '');
-          setProfession(found.profession || '');
-          setEducation(found.education || '');
-          setInterests(found.interests || '');
-          setMotivationVolunteering(found.motivationVolunteering || '');
-          setReasonNeedsVolunteer(found.reasonNeedsVolunteer || '');
-          setAvailabilitySchedule(found.availabilitySchedule || found.availabilityTime || '');
-          setGenderPreference(found.genderPreference || '');
-          setLimitations(found.limitations || '');
-          setDobroklubMemberInterest(found.dobroklubMemberInterest || false);
-          setNewsletter(found.newsletter !== undefined ? found.newsletter : true);
+          setFormValues(contactToProfileValues(found));
         }
       } catch (err) {
         console.error('Failed to load contact:', err);
@@ -122,10 +82,6 @@ export default function ProfilDetailComponent() {
     loadData();
   }, [contactId]);
 
-  // Automatický výpočet věku
-  const computedAge = calculateAge(birthDate) || contact?.age;
-
-  // Ověření oprávnění k zobrazení
   const isAuthorized = isCoordinatorQuery || (loggedInMember && loggedInMember.id === contactId);
 
   const handleInlineLogin = async (e: React.FormEvent) => {
@@ -138,7 +94,6 @@ export default function ProfilDetailComponent() {
       if (res.success && res.contact) {
         setLoggedInMember(res.contact);
         if (res.contact.id !== contactId) {
-          // Přihlásil se jako jiný člen -> přesměrujeme ho do jeho vlastního profilu
           router.push(`/profil/${res.contact.id}`);
         }
       } else {
@@ -177,42 +132,20 @@ export default function ProfilDetailComponent() {
     setPasswordChangeSuccess(false);
 
     try {
-      const updateData: Partial<Contact> = {
+      const rolePayload = buildProfilePayloadForRoles(contact.roles, formValues);
+      const updateData: Partial<Contact> & { firstName: string; lastName: string } = {
         ...contact,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
-        titleBefore: titleBefore.trim() || undefined,
-        birthDate: birthDate || undefined,
-        age: computedAge,
-        rc: rc.trim() || undefined,
-        phone: phone.trim(),
-        email: email.trim(),
-        street: street.trim(),
-        city: city.trim(),
-        district: district.trim(),
-        zip: zip.trim(),
-        website: website.trim() || undefined,
-        secondaryContact: secondaryContact.trim() || undefined,
-        mb: mb.trim() || undefined,
-        profession: profession.trim() || undefined,
-        education: education.trim() || undefined,
-        interests: interests.trim() || undefined,
-        motivationVolunteering: motivationVolunteering.trim() || undefined,
-        reasonNeedsVolunteer: reasonNeedsVolunteer.trim() || undefined,
-        availabilitySchedule: availabilitySchedule.trim() || undefined,
-        genderPreference: genderPreference.trim() || undefined,
-        limitations: limitations.trim() || undefined,
-        dobroklubMemberInterest,
-        newsletter,
+        ...rolePayload,
       };
 
       if (newPassword) {
         updateData.password = newPassword.trim();
       }
 
-      const updated = await contactsService.saveContact(updateData as any);
+      const updated = await contactsService.saveContact(updateData);
 
       setContact(updated);
+      setFormValues(contactToProfileValues(updated));
       setSaveSuccess(true);
       if (newPassword) {
         setPasswordChangeSuccess(true);
@@ -261,7 +194,6 @@ export default function ProfilDetailComponent() {
     );
   }
 
-  // Zabezpečení profilu: pokud návštěvník není přihlášen jako tento člen a není v režimu koordinátora
   if (!isAuthorized) {
     return (
       <div className="min-h-screen bg-[#faf6f2] flex flex-col justify-between font-sans">
@@ -286,9 +218,7 @@ export default function ProfilDetailComponent() {
             </div>
 
             <div className="space-y-2">
-              <h1 className="text-2xl font-black text-[#43382d]">
-                Tento osobní profil je chráněn
-              </h1>
+              <h1 className="text-2xl font-black text-[#43382d]">Tento osobní profil je chráněn</h1>
               <p className="text-xs text-gray-600 leading-relaxed">
                 Každý člen má přístup pouze ke svým vlastním údajům. Pro zobrazení a úpravu profilu se prosím přihlaste svým e-mailem a heslem.
               </p>
@@ -308,7 +238,7 @@ export default function ProfilDetailComponent() {
                   type="email"
                   required
                   value={authEmail}
-                  onChange={(e) => setAuthEmail(e.target.value)}
+                  onChange={e => setAuthEmail(e.target.value)}
                   placeholder="vas.email@seznam.cz"
                   className={inputClasses}
                 />
@@ -320,7 +250,7 @@ export default function ProfilDetailComponent() {
                   type="password"
                   required
                   value={authPassword}
-                  onChange={(e) => setAuthPassword(e.target.value)}
+                  onChange={e => setAuthPassword(e.target.value)}
                   placeholder="Zadejte heslo"
                   className={inputClasses}
                 />
@@ -337,7 +267,7 @@ export default function ProfilDetailComponent() {
 
             <div className="border-t border-gray-100 pt-4 text-xs text-gray-500">
               <Link href="/profil" className="text-[#cb2f1d] font-bold hover:underline">
-                Zpět na přehled profilů &rarr;
+                Zpět na přihlášení &rarr;
               </Link>
             </div>
           </div>
@@ -350,9 +280,22 @@ export default function ProfilDetailComponent() {
     );
   }
 
-  const primaryRole = (contact.roles?.[0] || 'zajemce') as ContactRole;
+  const contactRoles = (contact.roles && contact.roles.length > 0 ? contact.roles : ['zajemce']) as ContactRole[];
+  const primaryRole = contactRoles[0];
   const roleMeta = ROLE_LABELS[primaryRole] || ROLE_LABELS.zajemce;
   const statusMeta = STATUS_LABELS[contact.status] || STATUS_LABELS.aktivni;
+
+  const showRoleField = (key: string) => isFieldEnabledForRoles(key, contactRoles);
+  const computedAge = showRoleField('age') ? calculateAge(formValues.birthDate) || contact.age : undefined;
+
+  const hasProgramSidebarItems =
+    showRoleField('connectionName') ||
+    showRoleField('mb') ||
+    showRoleField('volunteerDistrict') ||
+    showRoleField('contractDate') ||
+    showRoleField('introTrainingStatus') ||
+    showRoleField('volunteerHours') ||
+    showRoleField('actionsEvents');
 
   return (
     <div className="min-h-screen bg-[#faf6f2] flex flex-col justify-between font-sans">
@@ -382,7 +325,10 @@ export default function ProfilDetailComponent() {
             ) : (
               <div className="flex items-center gap-2">
                 <span className="text-xs text-gray-600 hidden sm:inline">
-                  Přihlášen(a): <strong className="text-[#43382d]">{firstName} {lastName}</strong>
+                  Přihlášen(a):{' '}
+                  <strong className="text-[#43382d]">
+                    {formValues.firstName} {formValues.lastName}
+                  </strong>
                 </span>
                 <button
                   onClick={handleLogout}
@@ -403,24 +349,50 @@ export default function ProfilDetailComponent() {
         <div className="bg-white rounded-2xl border border-[#eaddd3] p-6 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div className="flex items-center gap-4">
             <div className="w-16 h-16 rounded-2xl bg-[#cb2f1d]/10 text-[#cb2f1d] font-black text-2xl flex items-center justify-center border border-[#cb2f1d]/20">
-              {firstName?.[0] || '?'}{lastName?.[0] || ''}
+              {formValues.firstName?.[0] || '?'}
+              {formValues.lastName?.[0] || ''}
             </div>
             <div>
               <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="text-xl sm:text-2xl font-black text-[#43382d]">
-                  {titleBefore} {firstName} {lastName}
+                  {formValues.titleBefore} {formValues.firstName} {formValues.lastName}
                 </h1>
-                <span className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${roleMeta.color}`}>
-                  {roleMeta.label}
-                </span>
+                {contactRoles.map(r => {
+                  const rMeta = ROLE_LABELS[r] || roleMeta;
+                  return (
+                    <span
+                      key={r}
+                      className={`text-xs px-2.5 py-0.5 rounded-full font-bold border ${rMeta.color}`}
+                    >
+                      {rMeta.label}
+                    </span>
+                  );
+                })}
                 <span className={`text-xs px-2.5 py-0.5 rounded-full font-semibold border ${statusMeta.color}`}>
                   {statusMeta.label}
                 </span>
               </div>
               <p className="text-xs text-gray-500 mt-1 flex items-center gap-3 flex-wrap">
-                {computedAge ? <span>Věk: <strong>{computedAge} let</strong></span> : null}
-                {city ? <span>Lokalita: <strong>{district ? `${district}, ${city}` : city}</strong></span> : null}
-                {contact.sequenceNumber ? <span>Pořadové číslo: <strong>#{contact.sequenceNumber}</strong></span> : null}
+                {showRoleField('orgName') && formValues.orgName ? (
+                  <span>
+                    Organizace: <strong>{formValues.orgName}</strong>
+                  </span>
+                ) : null}
+                {computedAge !== undefined ? (
+                  <span>
+                    Věk: <strong>{computedAge} let</strong>
+                  </span>
+                ) : null}
+                {formValues.city ? (
+                  <span>
+                    Město: <strong>{formValues.city}</strong>
+                  </span>
+                ) : null}
+                {showRoleField('sequenceNumber') && contact.sequenceNumber ? (
+                  <span>
+                    Pořadové číslo: <strong>#{contact.sequenceNumber}</strong>
+                  </span>
+                ) : null}
               </p>
             </div>
           </div>
@@ -433,240 +405,27 @@ export default function ProfilDetailComponent() {
           )}
         </div>
 
-        {/* Dvou-sloupcový layout: Vlevo editace osobních údajů (žlutá pole), vpravo interní přehled */}
+        {/* Dvou-sloupcový layout */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* LEVÝ SLOUPEC: Formulář online profilu (vyplňuje člen) */}
+          {/* LEVÝ SLOUPEC: Formulář online profilu (100% shodná pole s dotazníkem pro danou roli) */}
           <div className="lg:col-span-8 bg-white rounded-2xl border border-[#eaddd3] p-6 shadow-xs space-y-5">
-            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+            <div className="flex items-center justify-between flex-wrap gap-2 border-b border-gray-100 pb-3">
               <div className="flex items-center gap-2">
                 <span className="w-3 h-3 rounded-full bg-amber-400"></span>
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[#43382d]">
-                  Osobní údaje k profilu (žlutá políčka z matrice)
+                  Osobní údaje k profilu ({roleMeta.label})
                 </h2>
               </div>
-              <span className="text-[11px] text-gray-500">
-                Můžete kdykoliv aktualizovat
-              </span>
+              <span className="text-[11px] text-gray-500">Můžete kdykoliv doplnit či upravit</span>
             </div>
 
-            <form onSubmit={handleSave} className="space-y-4 text-xs">
-              <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                <div className="sm:col-span-2 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Titul</label>
-                  <input
-                    type="text"
-                    value={titleBefore}
-                    onChange={(e) => setTitleBefore(e.target.value)}
-                    placeholder="Mgr."
-                    className={inputClasses}
-                  />
-                </div>
-                <div className="sm:col-span-5 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Jméno</label>
-                  <input
-                    type="text"
-                    required
-                    value={firstName}
-                    onChange={(e) => setFirstName(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-                <div className="sm:col-span-5 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Příjmení</label>
-                  <input
-                    type="text"
-                    required
-                    value={lastName}
-                    onChange={(e) => setLastName(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-4 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Datum narození</label>
-                  <input
-                    type="text"
-                    value={birthDate}
-                    onChange={(e) => setBirthDate(e.target.value)}
-                    placeholder="14.5.1998"
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-4 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">
-                    Věk <span className="text-[10px] text-emerald-600 font-bold">(spočítáno)</span>
-                  </label>
-                  <input
-                    type="text"
-                    disabled
-                    value={computedAge ? `${computedAge} let` : '—'}
-                    className="w-full px-3 py-2 bg-gray-50 font-bold text-gray-800 border border-gray-200 rounded-lg"
-                  />
-                </div>
-
-                <div className="sm:col-span-4 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Rodné číslo</label>
-                  <input
-                    type="text"
-                    value={rc}
-                    onChange={(e) => setRc(e.target.value)}
-                    placeholder="985514/1234"
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Telefon</label>
-                  <input
-                    type="text"
-                    value={phone}
-                    onChange={(e) => setPhone(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">E-mail</label>
-                  <input
-                    type="email"
-                    value={email}
-                    onChange={(e) => setEmail(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Ulice a č.p.</label>
-                  <input
-                    type="text"
-                    value={street}
-                    onChange={(e) => setStreet(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-                <div className="sm:col-span-3 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Město</label>
-                  <input
-                    type="text"
-                    value={city}
-                    onChange={(e) => setCity(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-                <div className="sm:col-span-3 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Městská část</label>
-                  <input
-                    type="text"
-                    value={district}
-                    onChange={(e) => setDistrict(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6 flex flex-col justify-end">
-                  <label className="block font-semibold text-gray-700 mb-1">Pobočka Letokruhu (B/M)</label>
-                  <select
-                    value={mb}
-                    onChange={(e) => setMb(e.target.value)}
-                    className={inputClasses}
-                  >
-                    <option value="">— Neurčeno —</option>
-                    <option value="Bořislavka">🏢 Bořislavka (B)</option>
-                    <option value="Michelská">🏢 Michelská (M)</option>
-                  </select>
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="block font-semibold text-gray-700 mb-1">Profese / Vzdělání</label>
-                  <input
-                    type="text"
-                    value={profession}
-                    onChange={(e) => setProfession(e.target.value)}
-                    placeholder="Učitelka / Student / V důchodu..."
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="block font-semibold text-gray-700 mb-1">Zájmy a koníčky</label>
-                  <input
-                    type="text"
-                    value={interests}
-                    onChange={(e) => setInterests(e.target.value)}
-                    placeholder="Četba, procházky, deskové hry..."
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-12">
-                  <label className="block font-semibold text-gray-700 mb-1">Motivace pro dobrovolnictví</label>
-                  <textarea
-                    rows={2}
-                    value={motivationVolunteering}
-                    onChange={(e) => setMotivationVolunteering(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-12">
-                  <label className="block font-semibold text-gray-700 mb-1">Důvod poptávky po dobrovolníkovi / Poznámka</label>
-                  <textarea
-                    rows={2}
-                    value={reasonNeedsVolunteer}
-                    onChange={(e) => setReasonNeedsVolunteer(e.target.value)}
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="block font-semibold text-gray-700 mb-1">Časové možnosti a dostupnost</label>
-                  <input
-                    type="text"
-                    value={availabilitySchedule}
-                    onChange={(e) => setAvailabilitySchedule(e.target.value)}
-                    placeholder="Úterý a čtvrtek odpoledne"
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="block font-semibold text-gray-700 mb-1">Další kontaktní osoba (rodina / opatrovník)</label>
-                  <input
-                    type="text"
-                    value={secondaryContact}
-                    onChange={(e) => setSecondaryContact(e.target.value)}
-                    placeholder="Jméno a telefon na rodinu"
-                    className={inputClasses}
-                  />
-                </div>
-
-                <div className="sm:col-span-6 flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="profNewsletterCb"
-                    checked={newsletter}
-                    onChange={(e) => setNewsletter(e.target.checked)}
-                    className="w-4 h-4 text-[#cb2f1d] rounded"
-                  />
-                  <label htmlFor="profNewsletterCb" className="font-semibold text-gray-700 cursor-pointer">
-                    Zasílat e-mailový newsletter Letokruhu
-                  </label>
-                </div>
-
-                <div className="sm:col-span-6 flex items-center gap-2 pt-2">
-                  <input
-                    type="checkbox"
-                    id="profDobroklubCb"
-                    checked={dobroklubMemberInterest}
-                    onChange={(e) => setDobroklubMemberInterest(e.target.checked)}
-                    className="w-4 h-4 text-[#cb2f1d] rounded"
-                  />
-                  <label htmlFor="profDobroklubCb" className="font-semibold text-gray-700 cursor-pointer">
-                    Členství v Dobroklubu Letokruhu
-                  </label>
-                </div>
-              </div>
+            <form onSubmit={handleSave} className="space-y-5 text-xs">
+              <RoleProfileFields
+                roles={contactRoles}
+                values={formValues}
+                onChange={handleFieldChange}
+                mode="profile"
+              />
 
               {/* Sekce: Změna přístupového hesla */}
               <div className="pt-4 border-t border-gray-100">
@@ -690,7 +449,7 @@ export default function ProfilDetailComponent() {
                         <input
                           type="password"
                           value={newPassword}
-                          onChange={(e) => setNewPassword(e.target.value)}
+                          onChange={e => setNewPassword(e.target.value)}
                           placeholder="Zadejte nové heslo"
                           className={inputClasses}
                         />
@@ -700,7 +459,7 @@ export default function ProfilDetailComponent() {
                         <input
                           type="password"
                           value={confirmNewPassword}
-                          onChange={(e) => setConfirmNewPassword(e.target.value)}
+                          onChange={e => setConfirmNewPassword(e.target.value)}
                           placeholder="Zopakujte nové heslo"
                           className={inputClasses}
                         />
@@ -710,9 +469,7 @@ export default function ProfilDetailComponent() {
                 )}
 
                 {passwordChangeSuccess && (
-                  <p className="text-xs text-emerald-700 font-bold mt-2">
-                    ✓ Heslo bylo úspěšně změněno!
-                  </p>
+                  <p className="text-xs text-emerald-700 font-bold mt-2">✓ Heslo bylo úspěšně změněno!</p>
                 )}
               </div>
 
@@ -729,72 +486,94 @@ export default function ProfilDetailComponent() {
             </form>
           </div>
 
-          {/* PRAVÝ SLOUPEC: Koordinátorský a programový přehled */}
+          {/* PRAVÝ SLOUPEC: Přehled podle role kontaktu */}
           <div className="lg:col-span-4 space-y-4 text-xs">
-            {/* Karta propojení */}
-            <div className="bg-white rounded-2xl border border-[#eaddd3] p-5 shadow-xs space-y-3">
-              <div className="flex items-center gap-2">
-                <Heart className="w-4 h-4 text-emerald-600" />
-                <h3 className="font-bold text-[#43382d] uppercase tracking-wider text-xs">
-                  Propojení &amp; Dobrovolnictví
-                </h3>
-              </div>
+            {hasProgramSidebarItems && (
+              <div className="bg-white rounded-2xl border border-[#eaddd3] p-5 shadow-xs space-y-3">
+                <div className="flex items-center gap-2">
+                  <Heart className="w-4 h-4 text-emerald-600" />
+                  <h3 className="font-bold text-[#43382d] uppercase tracking-wider text-xs">
+                    Přehled v Letokruhu
+                  </h3>
+                </div>
 
-              {contact.connectionName ? (
-                <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
-                  <span className="text-[11px] text-emerald-800 font-semibold block">Spárovaná osoba:</span>
-                  <span className="text-sm font-bold text-emerald-900">{contact.connectionName}</span>
-                </div>
-              ) : (
-                <div className="p-3 bg-gray-50 rounded-xl text-gray-500">
-                  Zatím nespárováno (v řešení koordinátora).
-                </div>
-              )}
+                {showRoleField('connectionName') &&
+                  (contact.connectionName ? (
+                    <div className="p-3 bg-emerald-50 rounded-xl border border-emerald-200">
+                      <span className="text-[11px] text-emerald-800 font-semibold block">Propojení:</span>
+                      <span className="text-sm font-bold text-emerald-900">{contact.connectionName}</span>
+                    </div>
+                  ) : (
+                    <div className="p-3 bg-gray-50 rounded-xl text-gray-500">
+                      Zatím nespárováno (v řešení koordinátora).
+                    </div>
+                  ))}
 
-              <div className="space-y-1.5 pt-1 text-gray-600 border-t border-gray-100">
-                <div className="flex justify-between">
-                  <span>Pobočka (B/M):</span>
-                  <strong className="text-gray-800">{contact.mb || '—'}</strong>
+                <div className="space-y-1.5 pt-1 text-gray-600 border-t border-gray-100">
+                  {showRoleField('mb') && (
+                    <div className="flex justify-between">
+                      <span>Pobočka (M/B):</span>
+                      <strong className="text-gray-800">{contact.mb || '—'}</strong>
+                    </div>
+                  )}
+                  {showRoleField('volunteerDistrict') && (
+                    <div className="flex justify-between">
+                      <span>Místo dobrovolničení:</span>
+                      <strong className="text-gray-800">{contact.volunteerDistrict || contact.district || '—'}</strong>
+                    </div>
+                  )}
+                  {showRoleField('contractDate') && (
+                    <div className="flex justify-between">
+                      <span>Podpis smlouvy:</span>
+                      <strong className="text-gray-800">{contact.contractDate || 'Čeká se'}</strong>
+                    </div>
+                  )}
+                  {showRoleField('introTrainingStatus') && (
+                    <div className="flex justify-between">
+                      <span>Vstupní školení:</span>
+                      <strong className="text-gray-800">
+                        {contact.introTrainingStatus || (contact.training?.completed ? 'Absolvováno' : 'Čeká')}
+                      </strong>
+                    </div>
+                  )}
+                  {showRoleField('actionsEvents') && (
+                    <div className="flex justify-between">
+                      <span>Akce:</span>
+                      <strong className="text-gray-800">{contact.actionsEvents || '—'}</strong>
+                    </div>
+                  )}
+                  {showRoleField('volunteerHours') && (
+                    <div className="flex justify-between items-center pt-1 border-t border-gray-100">
+                      <span>Dobrovolnické hodiny:</span>
+                      <span className="font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-xs">
+                        {contact.volunteerHours !== undefined ? `${contact.volunteerHours} h` : '0 h'}
+                      </span>
+                    </div>
+                  )}
                 </div>
-                <div className="flex justify-between">
-                  <span>MČ působení:</span>
-                  <strong className="text-gray-800">{contact.volunteerDistrict || contact.district || 'Praha'}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Smlouva podepsána:</span>
-                  <strong className="text-gray-800">{contact.contractDate || 'Čeká se'}</strong>
-                </div>
-                <div className="flex justify-between">
-                  <span>Vstupní školení:</span>
-                  <strong className="text-gray-800">
-                    {contact.introTrainingStatus || (contact.training?.completed ? 'Absolvováno' : 'Čeká')}
-                  </strong>
-                </div>
-                {contact.volunteerHours !== undefined && (
-                  <div className="flex justify-between items-center pt-1 border-t border-gray-100">
-                    <span>Odpracované hodiny:</span>
-                    <span className="font-black text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded text-xs">
-                      {contact.volunteerHours} h
-                    </span>
-                  </div>
-                )}
               </div>
-            </div>
+            )}
 
             {/* Karta koordinátora */}
-            <div className="bg-[#faf6f2] rounded-2xl border border-[#eaddd3] p-5 shadow-xs space-y-2">
-              <div className="flex items-center gap-2 text-[#43382d] font-bold">
-                <ShieldCheck className="w-4 h-4 text-[#cb2f1d]" />
-                <span>Váš koordinátor Letokruhu</span>
+            {showRoleField('coordinatorName') && (
+              <div className="bg-[#faf6f2] rounded-2xl border border-[#eaddd3] p-5 shadow-xs space-y-2">
+                <div className="flex items-center gap-2 text-[#43382d] font-bold">
+                  <ShieldCheck className="w-4 h-4 text-[#cb2f1d]" />
+                  <span>Váš koordinátor Letokruhu</span>
+                </div>
+                <p className="text-gray-600">
+                  Garantem tohoto kontaktu je koordinátor:{' '}
+                  <strong className="text-[#43382d]">{contact.coordinatorName || 'Tým Letokruh'}</strong>.
+                </p>
+                <p className="text-[11px] text-gray-500">
+                  Máte dotaz nebo potřebujete cokoliv upravit? Napište nám na{' '}
+                  <a href="mailto:koordinator@letokruh.eu" className="text-[#cb2f1d] underline">
+                    koordinator@letokruh.eu
+                  </a>
+                  .
+                </p>
               </div>
-              <p className="text-gray-600">
-                Garantem tohoto kontaktu je koordinátor:{' '}
-                <strong className="text-[#43382d]">{contact.coordinatorName || 'Tým Letokruh'}</strong>.
-              </p>
-              <p className="text-[11px] text-gray-500">
-                Máte dotaz nebo potřebujete změnit spárování? Napište nám na <a href="mailto:koordinator@letokruh.eu" className="text-[#cb2f1d] underline">koordinator@letokruh.eu</a>.
-              </p>
-            </div>
+            )}
           </div>
         </div>
       </main>

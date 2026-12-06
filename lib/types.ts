@@ -91,6 +91,7 @@ export interface Contact {
   criminalRecordStatus?: string; // Trestní rejstřík - dal / ještě ne
   childCertificateStatus?: string; // Dětský certifikát - dal / ještě ne
   introTrainingStatus?: string; // Vstupní školení - ano / čeká
+  verificationCall?: string; // Ověřovací telefonát
   supervision?: string; // Supervize
   contractDate?: string; // Podpis smlouvy - datum
   volunteerDistrict?: string; // Místo dobrovolničení - MČ Praha
@@ -104,6 +105,8 @@ export interface Contact {
   grantNotes?: string; // Dotace další kolonky - doplní si Ilonka
   clientInterviewStatus?: string; // Vstupní rozhovor s osobou přijímající
   actionsEvents?: string; // Akce
+  donorThankYouStatus?: string; // Odeslání poděkování a Potvrzení o daru pro dárce a podporovatele
+  ecomailTemplate?: string; // Šablona ECOMAIL
 
   // Dobrovolnictví & Školení
   training?: TrainingRecord;

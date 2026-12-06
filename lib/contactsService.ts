@@ -341,6 +341,70 @@ export const contactsService = {
     return { importedCount, updatedCount, skippedCount };
   },
 
+  // Hromadná aktualizace POUZE již existujících kontaktů (nevytváří žádné nové kontakty)
+  async updateExistingContacts(updatedContacts: Contact[]): Promise<number> {
+    if (updatedContacts.length === 0) return 0;
+
+    const currentContacts = await this.getContacts();
+    const byId = new Map<string, Contact>();
+    updatedContacts.forEach(c => byId.set(c.id, c));
+
+    const persisted: Contact[] = [];
+    const nextContacts = currentContacts.map(existing => {
+      const replacement = byId.get(existing.id);
+      if (replacement) {
+        const finalContact: Contact = {
+          ...replacement,
+          id: existing.id,
+          createdAt: existing.createdAt,
+          updatedAt: new Date().toISOString(),
+        };
+        persisted.push(finalContact);
+        return finalContact;
+      }
+      return existing;
+    });
+
+    if (persisted.length === 0) return 0;
+
+    saveLocalContacts(nextContacts);
+
+    // Synchronizace aktualizovaných kontaktů do Firestore
+    if (db) {
+      const syncedIds: string[] = [];
+      const failedIds: string[] = [];
+
+      for (let i = 0; i < persisted.length; i += 400) {
+        const chunk = persisted.slice(i, i + 400);
+        try {
+          const batch = writeBatch(db);
+          for (const contact of chunk) {
+            batch.set(
+              doc(db, 'contacts', contact.id),
+              stripUndefined({
+                ...contact,
+                updatedAt: serverTimestamp(),
+              }),
+              { merge: true }
+            );
+          }
+          await batch.commit();
+          chunk.forEach(c => syncedIds.push(c.id));
+        } catch (err) {
+          console.warn('Firestore batch update failed, kept in local storage:', err);
+          chunk.forEach(c => failedIds.push(c.id));
+        }
+      }
+
+      if (syncedIds.length > 0) clearUnsynced(syncedIds);
+      if (failedIds.length > 0) markUnsynced(failedIds);
+    } else {
+      markUnsynced(persisted.map(c => c.id));
+    }
+
+    return persisted.length;
+  },
+
   // Smazat všechny kontakty vytvořené CSV importem (z localStorage i z Firestore)
   async clearImportedContacts(): Promise<number> {
     const contacts = await this.getContacts();
@@ -537,10 +601,13 @@ export const contactsService = {
       'Zdravotní posudek',
       'Trestní rejstřík',
       'Vstupní školení',
+      'Ověřovací telefonát',
       'Motivace',
       'Důvod poptávky',
       'Akce',
       'Dobroklub',
+      'Poděkování / potvrzení o daru',
+      'Šablona ECOMAIL',
       'Poznámka koordinátora',
     ];
 
@@ -570,10 +637,13 @@ export const contactsService = {
       c.healthCertificateStatus || '',
       c.criminalRecordStatus || '',
       c.introTrainingStatus || (c.training?.completed ? 'ano' : 'čeká'),
+      `"${(c.verificationCall || '').replace(/"/g, '""')}"`,
       `"${(c.motivationVolunteering || '').replace(/"/g, '""')}"`,
       `"${(c.reasonNeedsVolunteer || '').replace(/"/g, '""')}"`,
       `"${(c.actionsEvents || '').replace(/"/g, '""')}"`,
       c.dobroklubMemberInterest ? 'ANO' : 'NE',
+      `"${(c.donorThankYouStatus || '').replace(/"/g, '""')}"`,
+      `"${(c.ecomailTemplate || '').replace(/"/g, '""')}"`,
       `"${(c.coordinatorNote || c.notes || '').replace(/"/g, '""')}"`,
     ]);
 

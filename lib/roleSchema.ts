@@ -630,11 +630,11 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       aktivni_dobrovolnik: true,
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
-      organizace: true,
-      media: true,
-      darce: true,
-      partner: true,
-      ostatni: true,
+      organizace: false,
+      media: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
       pratele_letokruhu: false,
     }
   },
@@ -642,17 +642,17 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
     key: 'availabilitySchedule',
     label: 'Časové možnosti',
     isOnlineProfile: true,
-    type: 'text',
+    type: 'select',
     roles: {
       zajemce: true,
       aktivni_dobrovolnik: true,
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
-      organizace: true,
-      media: true,
-      darce: true,
-      partner: true,
-      ostatni: true,
+      organizace: false,
+      media: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
       pratele_letokruhu: false,
     }
   },
@@ -812,6 +812,24 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      media: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
+      pratele_letokruhu: false,
+    }
+  },
+  {
+    key: 'verificationCall',
+    label: 'Ověřovací telefonát',
+    isOnlineProfile: false,
+    type: 'text',
+    roles: {
+      zajemce: false,
+      aktivni_dobrovolnik: true,
+      neaktivni_dobrovolnik: false,
+      prijimajici_osoba: true,
+      organizace: true,
       media: false,
       darce: false,
       partner: false,
@@ -1052,8 +1070,91 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       ostatni: false,
       pratele_letokruhu: true,
     }
+  },
+  {
+    key: 'donorThankYouStatus',
+    label: 'Odeslání poděkování a Potvrzení o daru',
+    isOnlineProfile: false,
+    type: 'text',
+    roles: {
+      zajemce: false,
+      aktivni_dobrovolnik: false,
+      neaktivni_dobrovolnik: false,
+      prijimajici_osoba: false,
+      organizace: false,
+      media: false,
+      darce: true,
+      partner: false,
+      ostatni: false,
+      pratele_letokruhu: false,
+    }
+  },
+  {
+    key: 'ecomailTemplate',
+    label: 'Šablona ECOMAIL',
+    isOnlineProfile: false,
+    type: 'text',
+    roles: {
+      zajemce: true,
+      aktivni_dobrovolnik: true,
+      neaktivni_dobrovolnik: true,
+      prijimajici_osoba: true,
+      organizace: true,
+      media: true,
+      darce: true,
+      partner: true,
+      ostatni: true,
+      pratele_letokruhu: true,
+    }
   }
 ];
+
+// Převod libovolné (i starší) role kontaktu na kanonickou roli z matrice
+export function normalizeCanonicalRole(role: ContactRole): CanonicalRole {
+  switch (role) {
+    case 'zajemce':
+    case 'aktivni_dobrovolnik':
+    case 'neaktivni_dobrovolnik':
+    case 'prijimajici_osoba':
+    case 'organizace':
+    case 'media':
+    case 'darce':
+    case 'partner':
+    case 'ostatni':
+    case 'pratele_letokruhu':
+      return role;
+    case 'dobrovolnik':
+      return 'aktivni_dobrovolnik';
+    case 'organizace_kontakt':
+      return 'organizace';
+    case 'novinar':
+      return 'media';
+    case 'statni_sprava':
+      return 'ostatni';
+    case 'fanousek':
+      return 'pratele_letokruhu';
+    default:
+      return 'ostatni';
+  }
+}
+
+// Ověří, zda dané pole podle matrice platí alespoň pro jednu z rolí kontaktu
+export function isFieldEnabledForRoles(fieldKey: string, roles: ContactRole[] | undefined): boolean {
+  const field = UNIFIED_FIELDS.find(f => f.key === fieldKey);
+  if (!field) return false;
+  const effectiveRoles: CanonicalRole[] =
+    roles && roles.length > 0 ? roles.map(normalizeCanonicalRole) : ['zajemce'];
+  return effectiveRoles.some(r => Boolean(field.roles[r]));
+}
+
+// Vrátí online políčka (dotazník & profil) platná pro danou roli
+export function getOnlineProfileFieldsForRoles(roles: ContactRole[] | undefined): FieldDefinition[] {
+  const effectiveRoles: CanonicalRole[] =
+    roles && roles.length > 0 ? roles.map(normalizeCanonicalRole) : ['zajemce'];
+  return UNIFIED_FIELDS.filter(
+    f => (f.isOnlineProfile || f.key === 'mb' || f.key === 'age') && effectiveRoles.some(r => Boolean(f.roles[r]))
+  );
+}
 
 // Automatický výpočet věku z data narození
 export function calculateAge(birthDate?: string): number | undefined {

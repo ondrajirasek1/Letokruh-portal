@@ -201,6 +201,9 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h === 'jmeno' || h === 'krestni jmeno' || h === 'first name' || h === 'firstname') {
     return hasSeparateLastName ? 'firstName' : 'fullName';
   }
+  if (h === 'dobrovolnik' || h === 'jmeno dobrovolnika' || h === 'dobrovolnik/ce') {
+    return hasSeparateLastName ? 'firstName' : 'fullName';
+  }
   if (h === 'prijmeni' || h === 'last name' || h === 'lastname' || h === 'surname') {
     return 'lastName';
   }
@@ -253,7 +256,7 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h.includes('vstupni skoleni') || h.includes('skoleni')) return 'introTrainingStatus';
   if (h.includes('smlouv')) return 'contractDate';
   if (h.includes('propojeni')) return 'connectionName';
-  if (h.includes('hodin')) return 'volunteerHours';
+  if (h.includes('hodin') || h === 'hod' || h === 'hod.' || h.includes('odpracovan')) return 'volunteerHours';
   if (h.includes('motivace') || h.includes('proc chce dobrovolnicit')) return 'motivationVolunteering';
   if (h.includes('duvod') || h.includes('proc chce dobrovolnika')) return 'reasonNeedsVolunteer';
   if (h.includes('casove moznosti') || h.startsWith('kdy')) return 'availabilitySchedule';
@@ -554,8 +557,10 @@ export function buildContactsFromCsv({
           connectionName = val;
           break;
         case 'volunteerHours': {
-          const num = parseFloat(val.replace(',', '.'));
-          if (!isNaN(num)) volunteerHours = num;
+          const parsedHours = parseHoursValue(val);
+          if (parsedHours !== undefined) {
+            volunteerHours = roundHours((volunteerHours || 0) + parsedHours);
+          }
           break;
         }
         case 'healthCertificateStatus':
@@ -600,8 +605,8 @@ export function buildContactsFromCsv({
       }
     }
 
-    // Přeskočíme řádek, pokud nemá jméno, příjmení, organizaci, e-mail ani telefon
-    if (!firstName && !lastName && !orgName && !email && !phone) {
+    // Přeskočíme řádek, pokud nemá žádný identifikační údaj (jméno, příjmení, organizaci, e-mail, telefon ani pořadové číslo)
+    if (!firstName && !lastName && !orgName && !email && !phone && !sequenceNumber) {
       skippedRows++;
       continue;
     }
@@ -678,3 +683,275 @@ export function buildContactsFromCsv({
 
   return { contacts, skippedRows };
 }
+
+export function roundHours(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+/**
+ * Parsuje počet hodin z různých formátů: "12", "12,5", "12.5 h", "4 hod.", "2:30" (= 2.5).
+ */
+export function parseHoursValue(raw: string): number | undefined {
+  const s = raw.trim();
+  if (!s) return undefined;
+
+  // Formát HH:MM (např. "2:30" = 2.5 hodiny)
+  const timeMatch = s.match(/^(\d+):(\d{1,2})$/);
+  if (timeMatch) {
+    const hours = parseInt(timeMatch[1], 10);
+    const mins = parseInt(timeMatch[2], 10);
+    if (!isNaN(hours) && !isNaN(mins)) {
+      return roundHours(hours + mins / 60);
+    }
+  }
+
+  // Běžné číslo (vč. čárky nebo jednotek "h", "hod", "hodin")
+  const cleaned = s.replace(/\s+/g, '').replace(',', '.').replace(/(hodin|hod\.?|h)$/i, '');
+  const num = parseFloat(cleaned);
+  if (!isNaN(num) && isFinite(num)) {
+    return roundHours(num);
+  }
+  return undefined;
+}
+
+export type MatchByStrategy = 'auto' | 'name' | 'email' | 'sequenceNumber';
+export type HoursUpdateMode = 'add' | 'replace';
+
+export interface ContactUpdatePreview {
+  existingContact: Contact;
+  updatedContact: Contact;
+  matchedBy: 'sequenceNumber' | 'email' | 'name';
+  matchedRowsCount: number;
+  previousHours: number | undefined;
+  incomingHours: number | undefined;
+  newHours: number | undefined;
+  changedFields: { label: string; before: string; after: string }[];
+}
+
+export interface UnmatchedCsvRow {
+  label: string;
+  email?: string;
+  sequenceNumber?: string;
+  hours?: number;
+}
+
+export interface MatchUpdateResult {
+  updates: ContactUpdatePreview[];
+  unmatched: UnmatchedCsvRow[];
+}
+
+const SUPPLEMENTARY_FIELD_META: { key: keyof Contact; label: string }[] = [
+  { key: 'connectionName', label: 'Propojení' },
+  { key: 'volunteerDistrict', label: 'Místo dobrovolničení' },
+  { key: 'district', label: 'Městská část' },
+  { key: 'contractDate', label: 'Podpis smlouvy' },
+  { key: 'introTrainingStatus', label: 'Vstupní školení' },
+  { key: 'healthCertificateStatus', label: 'Zdravotní posudek' },
+  { key: 'criminalRecordStatus', label: 'Trestní rejstřík' },
+  { key: 'childCertificateStatus', label: 'Dětský certifikát' },
+  { key: 'communicationStatus', label: 'Stav komunikace' },
+  { key: 'coordinatorName', label: 'Koordinátor' },
+  { key: 'coordinatorNote', label: 'Poznámka koordinátora' },
+  { key: 'actionsEvents', label: 'Akce' },
+  { key: 'motivationVolunteering', label: 'Motivace' },
+  { key: 'reasonNeedsVolunteer', label: 'Důvod poptávky' },
+  { key: 'availabilitySchedule', label: 'Časové možnosti' },
+  { key: 'interests', label: 'Zájmy' },
+  { key: 'education', label: 'Vzdělání' },
+  { key: 'profession', label: 'Profese' },
+  { key: 'mb', label: 'Pobočka' },
+  { key: 'city', label: 'Město' },
+  { key: 'street', label: 'Ulice' },
+  { key: 'zip', label: 'PSČ' },
+  { key: 'phone', label: 'Telefon' },
+  { key: 'email', label: 'E-mail' },
+  { key: 'sequenceNumber', label: 'Pořadové číslo' },
+  { key: 'birthDate', label: 'Datum narození' },
+  { key: 'rc', label: 'RČ' },
+  { key: 'orgName', label: 'Organizace' },
+  { key: 'website', label: 'Web' },
+];
+
+function stripTitleForMatch(str: string): string {
+  return normalizeText(str).replace(/^(mgr|ing|bc|bca|phdr|mudr|mvdr|rndr|judr|doc|prof)\.?\s+/i, '');
+}
+
+function findMatchingContact(
+  incoming: Contact,
+  existingContacts: Contact[],
+  matchBy: MatchByStrategy
+): { contact: Contact; matchedBy: 'sequenceNumber' | 'email' | 'name' } | null {
+  const inSeq = (incoming.sequenceNumber || '').trim().replace(/^#/, '').toLowerCase();
+  const inEmail = (incoming.email || '').trim().toLowerCase();
+  const inFirst = stripTitleForMatch(incoming.firstName || '');
+  const inLast = stripTitleForMatch(incoming.lastName || '');
+  const inFullForward = [inFirst, inLast].filter(Boolean).join(' ');
+  const inFullReverse = inFirst && inLast ? `${inLast} ${inFirst}` : '';
+
+  // 1. Pořadové číslo
+  if ((matchBy === 'auto' || matchBy === 'sequenceNumber') && inSeq) {
+    const found = existingContacts.find(
+      c => (c.sequenceNumber || '').trim().replace(/^#/, '').toLowerCase() === inSeq
+    );
+    if (found) return { contact: found, matchedBy: 'sequenceNumber' };
+  }
+
+  // 2. E-mail
+  if ((matchBy === 'auto' || matchBy === 'email') && inEmail) {
+    const found = existingContacts.find(c => (c.email || '').trim().toLowerCase() === inEmail);
+    if (found) return { contact: found, matchedBy: 'email' };
+  }
+
+  // 3. Jméno a příjmení (vč. obráceného pořadí Příjmení Jméno a bez diakritiky)
+  if ((matchBy === 'auto' || matchBy === 'name') && inFullForward) {
+    const found = existingContacts.find(c => {
+      const exFirst = stripTitleForMatch(c.firstName || '');
+      const exLast = stripTitleForMatch(c.lastName || '');
+      const exFull = [exFirst, exLast].filter(Boolean).join(' ');
+      if (!exFull) return false;
+
+      // Vyžadujeme celé jméno (nejen samotné křestní jméno, pokud má kontakt i příjmení)
+      if (inFullForward === exFull) return true;
+      if (inFullReverse && inFullReverse === exFull) return true;
+      return false;
+    });
+    if (found) return { contact: found, matchedBy: 'name' };
+  }
+
+  return null;
+}
+
+/**
+ * Spáruje řádky z CSV s již existujícími kontakty v databázi a připraví jejich aktualizaci.
+ * Nikdy nevytváří nové kontakty ani nemění stávající role/stavy.
+ */
+export function matchAndPrepareContactUpdates(
+  incomingContacts: Contact[],
+  existingContacts: Contact[],
+  options: {
+    hoursMode: HoursUpdateMode;
+    matchBy: MatchByStrategy;
+  }
+): MatchUpdateResult {
+  const grouped = new Map<
+    string,
+    {
+      existing: Contact;
+      matchedBy: 'sequenceNumber' | 'email' | 'name';
+      rows: Contact[];
+    }
+  >();
+  const unmatched: UnmatchedCsvRow[] = [];
+
+  for (const row of incomingContacts) {
+    const match = findMatchingContact(row, existingContacts, options.matchBy);
+    if (!match) {
+      const label = [row.firstName, row.lastName].filter(Boolean).join(' ') || row.orgName || row.email || (row.sequenceNumber ? `#${row.sequenceNumber}` : 'Neznámý řádek');
+      unmatched.push({
+        label,
+        email: row.email || undefined,
+        sequenceNumber: row.sequenceNumber || undefined,
+        hours: row.volunteerHours,
+      });
+      continue;
+    }
+
+    const prev = grouped.get(match.contact.id);
+    if (prev) {
+      prev.rows.push(row);
+    } else {
+      grouped.set(match.contact.id, {
+        existing: match.contact,
+        matchedBy: match.matchedBy,
+        rows: [row],
+      });
+    }
+  }
+
+  const updates: ContactUpdatePreview[] = [];
+  const nowIso = new Date().toISOString();
+
+  for (const { existing, matchedBy, rows } of grouped.values()) {
+    const updated: Contact = { ...existing, updatedAt: nowIso };
+    const changedFields: { label: string; before: string; after: string }[] = [];
+
+    // 1. Dobrovolnické hodiny (sečteme všechny spárované řádky tohoto kontaktu z CSV)
+    const hoursFromRows = rows
+      .map(r => r.volunteerHours)
+      .filter((h): h is number => h !== undefined && !isNaN(h));
+
+    let incomingHours: number | undefined = undefined;
+    let newHours: number | undefined = existing.volunteerHours;
+
+    if (hoursFromRows.length > 0) {
+      incomingHours = roundHours(hoursFromRows.reduce((sum, h) => sum + h, 0));
+      newHours =
+        options.hoursMode === 'add'
+          ? roundHours((existing.volunteerHours || 0) + incomingHours)
+          : incomingHours;
+
+      updated.volunteerHours = newHours;
+      if (newHours !== existing.volunteerHours) {
+        changedFields.push({
+          label: 'Dobrovolnické hodiny',
+          before: existing.volunteerHours !== undefined ? `${existing.volunteerHours} h` : '0 h',
+          after: `${newHours} h`,
+        });
+      }
+    }
+
+    // 2. Ostatní neprázdné doplňující údaje z CSV
+    for (const { key, label } of SUPPLEMENTARY_FIELD_META) {
+      let incomingVal = '';
+      for (const r of rows) {
+        const val = r[key];
+        if (typeof val === 'string' && val.trim()) {
+          incomingVal = val.trim();
+        }
+      }
+      if (!incomingVal) continue;
+
+      const currentVal = typeof existing[key] === 'string' ? (existing[key] as string).trim() : '';
+      if (incomingVal !== currentVal) {
+        (updated as any)[key] = incomingVal;
+        changedFields.push({
+          label,
+          before: currentVal || '—',
+          after: incomingVal,
+        });
+      }
+    }
+
+    // 3. Poznámky (bezpečně připojíme, nepřepisujeme staré poznámky)
+    const incomingNotes = rows
+      .map(r => (r.notes || '').trim())
+      .filter(Boolean);
+
+    if (incomingNotes.length > 0) {
+      const uniqueNewNotes = incomingNotes.filter(n => !(existing.notes || '').includes(n));
+      if (uniqueNewNotes.length > 0) {
+        const combined = [existing.notes?.trim(), ...uniqueNewNotes].filter(Boolean).join(' | ');
+        updated.notes = combined;
+        changedFields.push({
+          label: 'Poznámka',
+          before: existing.notes?.trim() || '—',
+          after: uniqueNewNotes.join(' | '),
+        });
+      }
+    }
+
+    updates.push({
+      existingContact: existing,
+      updatedContact: updated,
+      matchedBy,
+      matchedRowsCount: rows.length,
+      previousHours: existing.volunteerHours,
+      incomingHours,
+      newHours,
+      changedFields,
+    });
+  }
+
+  return { updates, unmatched };
+}
+
