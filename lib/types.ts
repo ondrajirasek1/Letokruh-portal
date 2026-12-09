@@ -31,6 +31,17 @@ export interface TrainingRecord {
   notes?: string;
 }
 
+export interface ClientInterviewData {
+  contactSatisfaction?: string; // 1. Jak jste spokojen/a s tím, kolik máte kontaktu s druhými lidmi?
+  lonelinessFrequency?: string; // 2. Jak často se cítíte osaměle?
+  partOfEvents?: string; // 3. Nakolik se cítíte být součástí dění kolem sebe?
+  someoneCaresFrequency?: string; // 3b. Jak často máte pocit, že na vás někdo myslí a zajímá se o vás?
+  desiredGoals?: string[]; // 4. Co byste si díky setkávání s dobrovolníkem přál/a?
+  customGoal?: string; // Mám jiný konkrétní cíl (vlastními slovy)
+  interviewDate?: string; // Datum rozhovoru
+  filledBy?: string; // Vyplnil/a
+}
+
 export interface Contact {
   id: string;
   firstName: string;
@@ -68,20 +79,28 @@ export interface Contact {
   website?: string; // www
   secondaryContact?: string; // Další kontaktní osoba
   education?: string; // Vzdělání (nejvyšší ukončené)
+  educationField?: string; // Obor vzdělání (ZŠ - SŠ - VŠ, obor)
   profession?: string; // Profese
   interests?: string; // Zájmy
   motivationVolunteering?: string; // Motivace - proč chce dobrovolničit
   reasonNeedsVolunteer?: string; // Důvod - proč chce dobrovolníka
   genderPreference?: string; // Preference pohlaví - žena / muž
+  preferredVolunteerAge?: string; // Preferovaný věk dobrovolníka (Osoba přijímající)
   heardAboutUs?: string; // Jak se o nás dozvěděl
   volunteeredBefore?: boolean | string; // Dobrovolničil / ještě ne
   limitations?: string; // Omezení - jaké
   recommendations?: string; // Doporučení - ano - jaké / ne
-  interestArea?: string; // Oblast zájmu - vybrat z výběru
-  regularity?: string; // Pravidelnost - jednorázově / pravidelně
-  availabilityTime?: string; // Kdy (den a denní doba)
-  availabilitySchedule?: string; // Časové možnosti - vybrat z výběru
+  interestArea?: string; // Oblast zájmu - textový souhrn
+  interestAreaDetails?: Record<string, string>; // Zaškrtnuté oblasti zájmu + detailní popis
+  regularity?: string; // Pravidelnost - textový souhrn
+  regularityTypes?: string[]; // Zaškrtnutá pravidelnost (jednorázová / dlouhodobá pravidelná)
+  availabilityTime?: string; // Kdy (den a denní doba) - textový souhrn
+  availabilityMatrix?: Record<string, boolean>; // Tabulka Kdy máte čas (den × ráno/odpoledne/večer/kdykoli)
+  availabilitySchedule?: string; // Časové možnosti / rozsah - textový souhrn
+  availabilityDuration?: string[]; // Zaškrtnutý časový rozsah (do 1 hodiny, 1-2 hodiny, 3-5 hodin, různě)
   dobroklubMemberInterest?: boolean; // Zájem o členství v Dobroklubu - ano / ne
+  dobroklubComment?: string; // Příp. komentář k Dobroklubu
+  clientInterview?: ClientInterviewData; // Vstupní rozhovor s osobou přijímající (strukturovaný)
 
   // Interní / koordinátorská pole
   coordinatorName?: string; // Zpracoval (jméno koordinátora)
