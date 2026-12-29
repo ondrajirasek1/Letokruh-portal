@@ -14,6 +14,8 @@ import {
   RoleGroup,
   CanonicalRole,
   calculateAge,
+  getMultiValues,
+  getSectorBadgeClass,
   getSortedHoursBySector,
   getTableColumnsForRole,
   getTrainingBadgeMeta,
@@ -152,10 +154,10 @@ export default function DashboardPage() {
   const districts = useMemo(() => {
     const set = new Set<string>();
     contacts.forEach(c => {
-      if (c.volunteerDistrict?.trim()) set.add(c.volunteerDistrict.trim());
+      getMultiValues(c.volunteerDistricts, c.volunteerDistrict).forEach(d => set.add(d));
       if (c.district?.trim()) set.add(c.district.trim());
     });
-    return Array.from(set).sort();
+    return Array.from(set).sort((a, b) => a.localeCompare(b, 'cs'));
   }, [contacts]);
 
   // Seznam unikátních odvětví / cílových skupin (včetně klíčů z rozpisu hodin)
@@ -168,7 +170,7 @@ export default function DashboardPage() {
       if (!map.has(key)) map.set(key, clean);
     };
     contacts.forEach(c => {
-      addSector(c.targetGroup);
+      getMultiValues(c.targetGroups, c.targetGroup).forEach(addSector);
       if (c.volunteerHoursBySector) {
         Object.keys(c.volunteerHoursBySector).forEach(addSector);
       }
@@ -230,7 +232,11 @@ export default function DashboardPage() {
 
       // Lokalita filtr
       if (selectedDistrict !== 'all') {
-        if (c.volunteerDistrict !== selectedDistrict && c.district !== selectedDistrict) {
+        const contactDistricts = getMultiValues(c.volunteerDistricts, c.volunteerDistrict);
+        if (
+          !contactDistricts.includes(selectedDistrict) &&
+          c.district !== selectedDistrict
+        ) {
           return false;
         }
       }
@@ -255,7 +261,9 @@ export default function DashboardPage() {
       // Odvětví / cílová skupina (včetně rozpisu hodin podle odvětví)
       if (selectedSector !== 'all') {
         const targetNorm = selectedSector.toLowerCase();
-        const matchesGroup = (c.targetGroup || '').trim().toLowerCase() === targetNorm;
+        const matchesGroup = getMultiValues(c.targetGroups, c.targetGroup).some(
+          g => g.trim().toLowerCase() === targetNorm
+        );
         const matchesHoursSector = Boolean(
           c.volunteerHoursBySector &&
             Object.keys(c.volunteerHoursBySector).some(k => k.trim().toLowerCase() === targetNorm)
@@ -863,12 +871,22 @@ export default function DashboardPage() {
                                         );
                                       }
 
-                                      case 'targetGroup':
-                                        return c.targetGroup ? (
-                                          <span className="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap">
-                                            {c.targetGroup}
-                                          </span>
-                                        ) : <span className="text-gray-400">—</span>;
+                                      case 'targetGroup': {
+                                        const groups = getMultiValues(c.targetGroups, c.targetGroup);
+                                        if (groups.length === 0) return <span className="text-gray-400">—</span>;
+                                        return (
+                                          <div className="flex flex-wrap gap-1 max-w-[180px]">
+                                            {groups.map(g => (
+                                              <span
+                                                key={g}
+                                                className={`inline-flex px-2 py-0.5 rounded-full text-[10px] font-semibold border whitespace-nowrap ${getSectorBadgeClass(g)}`}
+                                              >
+                                                {g}
+                                              </span>
+                                            ))}
+                                          </div>
+                                        );
+                                      }
 
                                       case 'donorThankYouStatus':
                                         return <span className="text-xs text-gray-700">{c.donorThankYouStatus || '—'}</span>;
@@ -936,10 +954,10 @@ export default function DashboardPage() {
                                                   return (
                                                     <span
                                                       key={sector}
-                                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] border whitespace-nowrap ${
+                                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10px] border whitespace-nowrap ${
                                                         isHighlighted
-                                                          ? 'bg-amber-100 text-amber-950 border-amber-400 font-bold'
-                                                          : 'bg-gray-50 text-gray-700 border-gray-200 font-medium'
+                                                          ? `${getSectorBadgeClass(sector)} ring-1 ring-gray-500 font-bold`
+                                                          : `${getSectorBadgeClass(sector)} font-medium`
                                                       }`}
                                                     >
                                                       <span>{sector}:</span>

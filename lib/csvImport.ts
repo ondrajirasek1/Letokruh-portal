@@ -1,7 +1,12 @@
-import { Contact, ContactRole, ContactStatus } from './types';
+import { Contact, ContactRole, ContactStatus, VolunteerAssignment, VolunteerHourRecord } from './types';
 import {
   calculateAge,
   CanonicalRole,
+  computeSectorTotalsFromRecords,
+  getMultiValues,
+  getVolunteerAssignmentsFromContact,
+  mergeUniqueValues,
+  mergeVolunteerAssignments,
   normalizeHoursBySector,
   roundVolunteerHours,
   sumHoursBySector,
@@ -41,6 +46,7 @@ export type ImportFieldKey =
   | 'targetGroup'
   | 'otherActivities'
   | 'volunteerHours'
+  | 'activityType'
   | 'healthCertificateStatus'
   | 'criminalRecordStatus'
   | 'childCertificateStatus'
@@ -107,7 +113,8 @@ export const IMPORT_FIELD_OPTIONS: ImportFieldOption[] = [
   { key: 'connectionHistory', label: 'Historie předešlých propojení' },
   { key: 'targetGroup', label: 'Odvětví / Cílová skupina' },
   { key: 'otherActivities', label: 'Oblast / Hlavní činnost / Jiné činnosti (sloučit)' },
-  { key: 'volunteerHours', label: 'Dobrovolnické hodiny' },
+  { key: 'volunteerHours', label: 'Dobrovolnické hodiny (celkem)' },
+  { key: 'activityType', label: 'Typ aktivity (DL / KR / 1/1)' },
   { key: 'healthCertificateStatus', label: 'Zdravotní posudek' },
   { key: 'criminalRecordStatus', label: 'Trestní rejstřík' },
   { key: 'childCertificateStatus', label: 'Dětský certifikát' },
@@ -283,7 +290,9 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h === 'psc' || h === 'zip') return 'zip';
   if (h === 'rc' || h === 'rodne cislo') return 'rc';
   if (h === 'vek' || h === 'age') return 'age';
-  if (h === 'sedo/judo' || h === 'judo/sedo' || h === 'vekova kategorie') return 'ageCategory';
+  if (h === 'sedo/judo' || h === 'judo/sedo' || h === 'vekova kategorie' || h === 'vek. kat.' || h === 'vek. kat' || h === 'vek kat' || h === 'vek.kat.' || h === 'vek.kat') return 'ageCategory';
+  if (h === 'celkem' || h === 'celkem:' || h === 'celkem hodin' || h === 'soucet') return 'volunteerHours';
+  if (h === 'typ' || h === 'typ:' || h === 'typ aktivity') return 'activityType';
   if (h === 'www' || h === 'web' || h === 'website') return 'website';
   if (h === 'role') return 'role';
   if (h === 'kategorie' || h === 'odvetvi' || h === 'program' || h === 'segment') return 'targetGroup';
@@ -311,7 +320,7 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   ) {
     return 'sequenceNumber';
   }
-  if (h.includes('vekova kategorie') || h.includes('sedo/judo') || h.includes('judo/sedo') || h.includes('sedo') && h.includes('judo')) {
+  if (h.includes('vekova kategorie') || h.includes('vek. kat') || h.includes('vek kat') || h.includes('sedo/judo') || h.includes('judo/sedo') || h.includes('sedo') && h.includes('judo')) {
     return 'ageCategory';
   }
   if (h.includes('jmeno') && h.includes('prijmeni')) return 'fullName';
@@ -381,6 +390,148 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h.includes('role')) return 'role';
 
   return 'ignore';
+}
+
+const MONTH_ALIAS_MAP: Record<string, string> = {
+  led: 'LED',
+  leden: 'LED',
+  jan: 'LED',
+  uno: 'ÚNO',
+  unor: 'ÚNO',
+  feb: 'ÚNO',
+  bre: 'BŘE',
+  brezen: 'BŘE',
+  mar: 'BŘE',
+  dub: 'DUB',
+  duben: 'DUB',
+  apr: 'DUB',
+  kve: 'KVĚ',
+  kveten: 'KVĚ',
+  may: 'KVĚ',
+  cvn: 'ČVN',
+  cerven: 'ČVN',
+  jun: 'ČVN',
+  cvc: 'ČVC',
+  cervenec: 'ČVC',
+  jul: 'ČVC',
+  srp: 'SRP',
+  srpen: 'SRP',
+  aug: 'SRP',
+  zar: 'ZÁŘ',
+  zari: 'ZÁŘ',
+  sep: 'ZÁŘ',
+  rij: 'ŘÍJ',
+  rijen: 'ŘÍJ',
+  oct: 'ŘÍJ',
+  lis: 'LIS',
+  listopad: 'LIS',
+  nov: 'LIS',
+  pro: 'PRO',
+  prosinec: 'PRO',
+  dec: 'PRO',
+};
+
+function matchMonthCode(raw: string): string | null {
+  const norm = normalizeText(raw).replace(/\./g, '').trim();
+  if (!norm) return null;
+  return MONTH_ALIAS_MAP[norm] || null;
+}
+
+export interface MonthlyMatrixInfo {
+  isMonthlyMatrix: boolean;
+  year?: string;
+  monthRowIndex?: number;
+  monthColumns: Record<number, string>;
+  dataStartRowIndex: number;
+}
+
+function extractYearFromRow(row?: string[]): string | undefined {
+  if (!row) return undefined;
+  for (const cell of row) {
+    const trimmed = (cell || '').trim();
+    const match = trimmed.match(/^(20\d{2})$/);
+    if (match) return match[1];
+  }
+  return undefined;
+}
+
+export function extractYearFromFileName(fileName?: string): string | undefined {
+  if (!fileName) return undefined;
+  const match = fileName.match(/\b(20\d{2})\b/);
+  return match ? match[1] : undefined;
+}
+
+/**
+ * Detekuje dvouřádkovou nebo jednořádkovou měsíční matici z tabulky „Seznam dobrovolníků – HODINY“
+ * (např. řádek 1: příjmení, jméno | věk. kat. | cílová skupina | lokalita | 2026 | ... | celkem:,
+ *        řádek 2: ... | LED | ÚNO | BŘE | ... | PRO).
+ */
+export function detectMonthlyMatrix(
+  rows: string[][],
+  headerRowIndex: number,
+  fallbackYear?: string
+): MonthlyMatrixInfo {
+  const collectMonths = (row?: string[]): Record<number, string> => {
+    const map: Record<number, string> = {};
+    if (!row) return map;
+    row.forEach((cell, idx) => {
+      const code = matchMonthCode(cell || '');
+      if (code) map[idx] = code;
+    });
+    return map;
+  };
+
+  // Varianta A: měsíce jsou přímo na dalším řádku pod hlavičkou (přesný export z Google Sheets)
+  const nextRowMonths = collectMonths(rows[headerRowIndex + 1]);
+  if (Object.keys(nextRowMonths).length >= 3) {
+    return {
+      isMonthlyMatrix: true,
+      year: extractYearFromRow(rows[headerRowIndex]) || fallbackYear,
+      monthRowIndex: headerRowIndex + 1,
+      monthColumns: nextRowMonths,
+      dataStartRowIndex: headerRowIndex + 2,
+    };
+  }
+
+  // Varianta B: měsíce jsou na samotném řádku hlavičky
+  const sameRowMonths = collectMonths(rows[headerRowIndex]);
+  if (Object.keys(sameRowMonths).length >= 3) {
+    return {
+      isMonthlyMatrix: true,
+      year: extractYearFromRow(rows[headerRowIndex - 1]) || fallbackYear,
+      monthRowIndex: headerRowIndex,
+      monthColumns: sameRowMonths,
+      dataStartRowIndex: headerRowIndex + 1,
+    };
+  }
+
+  return {
+    isMonthlyMatrix: false,
+    year: extractYearFromRow(rows[headerRowIndex]) || fallbackYear,
+    monthColumns: {},
+    dataStartRowIndex: headerRowIndex + 1,
+  };
+}
+
+function isSummaryOrInstructionRow(row: string[]): boolean {
+  const nonEmpty = row.map(c => (c || '').trim()).filter(Boolean);
+  if (nonEmpty.length === 0) return true;
+  const firstNorm = normalizeText(row[0] || '');
+  if (
+    firstNorm === 'celkem' ||
+    firstNorm === 'celkem:' ||
+    firstNorm.startsWith('celkem:') ||
+    firstNorm === 'soucet' ||
+    firstNorm.startsWith('tucne vyznacen') ||
+    firstNorm.startsWith('poznamka:')
+  ) {
+    return true;
+  }
+  const fourthNorm = normalizeText(row[3] || '');
+  if (fourthNorm === 'dobrovolniceni' || (fourthNorm === 'misto' && firstNorm.startsWith('celkem'))) {
+    return true;
+  }
+  return false;
 }
 
 /**
@@ -566,15 +717,18 @@ export interface BuildCsvContactsOptions {
   columnMap: Record<number, ImportFieldKey>;
   selectedRole: CanonicalRole | 'from_csv';
   selectedStatus: ContactStatus | 'auto';
+  defaultYear?: string;
 }
 
 export interface BuiltCsvResult {
   contacts: Contact[];
   skippedRows: number;
+  monthlyMatrix: MonthlyMatrixInfo;
 }
 
 /**
  * Sestaví seznam kontaktů přesně podle mapování sloupců (bez skrytého hádání).
+ * Podporuje i měsíční tabulku „Seznam dobrovolníků – HODINY“ (LED–PRO + celkem: + typ:).
  */
 export function buildContactsFromCsv({
   rows,
@@ -582,8 +736,10 @@ export function buildContactsFromCsv({
   columnMap,
   selectedRole,
   selectedStatus,
+  defaultYear,
 }: BuildCsvContactsOptions): BuiltCsvResult {
-  const dataRows = rows.slice(headerRowIndex + 1);
+  const monthlyMatrix = detectMonthlyMatrix(rows, headerRowIndex, defaultYear);
+  const dataRows = rows.slice(monthlyMatrix.dataStartRowIndex);
   const contacts: Contact[] = [];
   let skippedRows = 0;
   const batchTimestamp = Date.now();
@@ -591,7 +747,7 @@ export function buildContactsFromCsv({
 
   for (let i = 0; i < dataRows.length; i++) {
     const row = dataRows[i];
-    if (!row || row.every(cell => !cell || !cell.trim())) {
+    if (!row || isSummaryOrInstructionRow(row)) {
       skippedRows++;
       continue;
     }
@@ -626,6 +782,7 @@ export function buildContactsFromCsv({
     let targetGroup: string | undefined;
     const otherActivitiesParts: string[] = [];
     let volunteerHours: number | undefined;
+    let activityType: string | undefined;
     let healthCertificateStatus: string | undefined;
     let criminalRecordStatus: string | undefined;
     let childCertificateStatus: string | undefined;
@@ -774,12 +931,19 @@ export function buildContactsFromCsv({
           break;
         }
         case 'volunteerHours': {
+          // Pokud je sloupec zároveň měsíčním sloupcem v matici, nesčítáme jej zde dvakrát
+          if (monthlyMatrix.isMonthlyMatrix && monthlyMatrix.monthColumns[colIdx]) {
+            break;
+          }
           const parsedHours = parseHoursValue(val);
           if (parsedHours !== undefined) {
             volunteerHours = roundHours((volunteerHours || 0) + parsedHours);
           }
           break;
         }
+        case 'activityType':
+          activityType = val;
+          break;
         case 'healthCertificateStatus':
           healthCertificateStatus = val;
           break;
@@ -911,16 +1075,49 @@ export function buildContactsFromCsv({
       firstName = orgName;
     }
 
+    // Načtení měsíčních hodin (LED–PRO) pokud jde o matici HODINY
+    const rowMonths: Record<string, number> = {};
+    let monthSum = 0;
+    if (monthlyMatrix.isMonthlyMatrix) {
+      for (const [mColStr, monthCode] of Object.entries(monthlyMatrix.monthColumns)) {
+        const mVal = (row[Number(mColStr)] || '').trim();
+        if (!mVal) continue;
+        const parsedM = parseHoursValue(mVal);
+        if (parsedM !== undefined && parsedM > 0) {
+          rowMonths[monthCode] = roundHours((rowMonths[monthCode] || 0) + parsedM);
+          monthSum = roundHours(monthSum + parsedM);
+        }
+      }
+      if ((volunteerHours === undefined || volunteerHours === 0) && monthSum > 0) {
+        volunteerHours = monthSum;
+      }
+    }
+
     // Automatický výpočet věku z data narození
     if (birthDate && !age) {
       age = calculateAge(birthDate);
     }
 
-    // Pokud řádek obsahuje dobrovolnické hodiny i odvětví/cílovou skupinu, rovnou uložíme rozpis po odvětvích
-    const initialSectorLabel = targetGroup?.trim();
+    // Pokud řádek obsahuje dobrovolnické hodiny i odvětví/cílovou skupinu, rovnou uložíme rozpis po odvětvích i detailní záznam
+    const initialSectorLabel = targetGroup?.trim() || (monthlyMatrix.isMonthlyMatrix ? 'Nezařazeno' : '');
     const volunteerHoursBySector =
       volunteerHours !== undefined && volunteerHours > 0 && initialSectorLabel
         ? { [initialSectorLabel]: roundHours(volunteerHours) }
+        : undefined;
+
+    const hasRowMonths = Object.keys(rowMonths).length > 0;
+    const volunteerHourRecords: VolunteerHourRecord[] | undefined =
+      volunteerHours !== undefined && volunteerHours > 0 && (monthlyMatrix.isMonthlyMatrix || initialSectorLabel)
+        ? [
+            {
+              sector: initialSectorLabel || 'Nezařazeno',
+              ...(volunteerDistrict || district ? { district: volunteerDistrict || district } : {}),
+              ...(monthlyMatrix.year ? { year: monthlyMatrix.year } : {}),
+              hours: roundHours(volunteerHours),
+              ...(hasRowMonths ? { months: rowMonths } : {}),
+              ...(activityType ? { activityType } : {}),
+            },
+          ]
         : undefined;
 
     // Určení role: striktně podle volby uživatele
@@ -981,6 +1178,7 @@ export function buildContactsFromCsv({
       ...(otherActivities ? { otherActivities } : {}),
       ...(volunteerHours !== undefined ? { volunteerHours } : {}),
       ...(volunteerHoursBySector ? { volunteerHoursBySector } : {}),
+      ...(volunteerHourRecords ? { volunteerHourRecords } : {}),
       ...(motivationVolunteering ? { motivationVolunteering } : {}),
       ...(reasonNeedsVolunteer ? { reasonNeedsVolunteer } : {}),
       ...(genderPreference ? { genderPreference } : {}),
@@ -1005,7 +1203,7 @@ export function buildContactsFromCsv({
     contacts.push(contact);
   }
 
-  return { contacts, skippedRows };
+  return { contacts, skippedRows, monthlyMatrix };
 }
 
 export function roundHours(val: number): number {
@@ -1057,6 +1255,7 @@ export interface ContactUpdatePreview {
   previousHoursBySector: Record<string, number>;
   incomingHoursBySector: Record<string, number>;
   newHoursBySector: Record<string, number>;
+  newHourRecords: VolunteerHourRecord[];
   changedFields: { label: string; before: string; after: string }[];
 }
 
@@ -1227,6 +1426,80 @@ function addHoursIntoSectorMap(
   target[key] = roundVolunteerHours((target[key] || 0) + hours);
 }
 
+function hourRecordKey(rec: VolunteerHourRecord): string {
+  return [
+    normalizeText(rec.sector || ''),
+    normalizeText(rec.district || ''),
+    (rec.year || '').trim(),
+  ].join('||');
+}
+
+function mergeHourRecords(
+  existingRecords: VolunteerHourRecord[],
+  incomingRecords: VolunteerHourRecord[],
+  hoursMode: HoursUpdateMode
+): VolunteerHourRecord[] {
+  const incomingHasMonthsOrYear = incomingRecords.some(
+    r => Boolean(r.year) || (r.months && Object.keys(r.months).length > 0)
+  );
+
+  if (hoursMode === 'replace') {
+    const incomingYears = new Set(
+      incomingRecords.map(r => (r.year || '').trim()).filter(Boolean)
+    );
+    // Pokud má CSV konkrétní rok (např. 2026), nahradíme záznamy jen pro daný rok (ostatní roky zůstanou)
+    if (incomingYears.size > 0) {
+      const keptOtherYears = existingRecords.filter(
+        r => r.year && !incomingYears.has(r.year.trim())
+      );
+      return [...keptOtherYears, ...incomingRecords];
+    }
+    return [...incomingRecords];
+  }
+
+  // Režim ADD / sloučení
+  const map = new Map<string, VolunteerHourRecord>();
+  for (const rec of existingRecords) {
+    map.set(hourRecordKey(rec), {
+      ...rec,
+      ...(rec.months ? { months: { ...rec.months } } : {}),
+    });
+  }
+
+  for (const inc of incomingRecords) {
+    const k = hourRecordKey(inc);
+    const prev = map.get(k);
+    if (!prev) {
+      map.set(k, {
+        ...inc,
+        ...(inc.months ? { months: { ...inc.months } } : {}),
+      });
+      continue;
+    }
+
+    // Pokud přichází měsíční matice (např. opětovný import aktuálního roku 2026), přepíšeme měsíce místo zdvojení
+    if (incomingHasMonthsOrYear && inc.months && Object.keys(inc.months).length > 0) {
+      const mergedMonths: Record<string, number> = { ...(prev.months || {}), ...inc.months };
+      const sumMonths = roundHours(Object.values(mergedMonths).reduce((s, v) => s + v, 0));
+      map.set(k, {
+        ...prev,
+        ...inc,
+        months: mergedMonths,
+        hours: inc.hours >= sumMonths ? inc.hours : sumMonths,
+        activityType: inc.activityType || prev.activityType,
+      });
+    } else {
+      map.set(k, {
+        ...prev,
+        hours: roundHours(prev.hours + inc.hours),
+        activityType: inc.activityType || prev.activityType,
+      });
+    }
+  }
+
+  return Array.from(map.values());
+}
+
 /**
  * Spáruje řádky z CSV s již existujícími kontakty v databázi a připraví jejich aktualizaci.
  * Nikdy nevytváří nové kontakty ani nemění stávající role/stavy.
@@ -1286,8 +1559,11 @@ export function matchAndPrepareContactUpdates(
     const previousHoursBySector = normalizeHoursBySector(existing.volunteerHoursBySector);
     const incomingHoursBySector: Record<string, number> = {};
     let newHoursBySector: Record<string, number> = { ...previousHoursBySector };
+    let newHourRecords: VolunteerHourRecord[] = Array.isArray(existing.volunteerHourRecords)
+      ? existing.volunteerHourRecords.map(r => ({ ...r, ...(r.months ? { months: { ...r.months } } : {}) }))
+      : [];
 
-    // 1. Dobrovolnické hodiny (včetně rozpisu po odvětvích)
+    // 1. Dobrovolnické hodiny (včetně rozpisu po odvětvích, lokalitách a měsících)
     const rowsWithHours = rows.filter(
       r => r.volunteerHours !== undefined && !isNaN(r.volunteerHours)
     );
@@ -1295,7 +1571,8 @@ export function matchAndPrepareContactUpdates(
       Boolean(getRowSectorLabel(r, sectorField, true))
     );
     const hasExistingSectorBreakdown = Object.keys(previousHoursBySector).length > 0;
-    const trackBySector = hasAnyIncomingSector || hasExistingSectorBreakdown;
+    const hasExistingRecords = newHourRecords.length > 0;
+    const trackBySector = hasAnyIncomingSector || hasExistingSectorBreakdown || hasExistingRecords;
 
     let incomingHours: number | undefined = undefined;
     let newHours: number | undefined = existing.volunteerHours;
@@ -1306,6 +1583,7 @@ export function matchAndPrepareContactUpdates(
       );
 
       if (trackBySector) {
+        const incomingRecords: VolunteerHourRecord[] = [];
         for (const r of rowsWithHours) {
           const hrs = r.volunteerHours || 0;
           if (hrs <= 0) continue;
@@ -1313,30 +1591,55 @@ export function matchAndPrepareContactUpdates(
             getRowSectorLabel(r, sectorField, true) ||
             (existing.targetGroup?.trim() || 'Nezařazeno');
           addHoursIntoSectorMap(incomingHoursBySector, sectorLabel, hrs);
+
+          const baseRec = r.volunteerHourRecords?.[0];
+          incomingRecords.push({
+            sector: sectorLabel,
+            ...((baseRec?.district || r.volunteerDistrict || r.district)
+              ? { district: baseRec?.district || r.volunteerDistrict || r.district }
+              : {}),
+            ...(baseRec?.year ? { year: baseRec.year } : {}),
+            hours: roundHours(hrs),
+            ...(baseRec?.months ? { months: { ...baseRec.months } } : {}),
+            ...(baseRec?.activityType ? { activityType: baseRec.activityType } : {}),
+          });
         }
 
-        if (options.hoursMode === 'add') {
-          const merged: Record<string, number> = { ...previousHoursBySector };
-          // Pokud měl kontakt dříve jen celkový počet hodin bez rozpisu, zachováme ho pod původní cílovou skupinou / Nezařazeno
-          if (
-            Object.keys(merged).length === 0 &&
-            existing.volunteerHours !== undefined &&
-            existing.volunteerHours > 0
-          ) {
-            const legacySector = existing.targetGroup?.trim() || 'Nezařazeno';
-            addHoursIntoSectorMap(merged, legacySector, existing.volunteerHours);
-          }
-          for (const [sector, hrs] of Object.entries(incomingHoursBySector)) {
-            addHoursIntoSectorMap(merged, sector, hrs);
-          }
-          newHoursBySector = merged;
+        // Pokud jsou v tabulce měsíce/rok (matice HODINY), slučujeme detailní záznamy podle (kategorie, lokalita, rok)
+        const incomingHasDetailedRecords = incomingRecords.some(
+          r => Boolean(r.year) || (r.months && Object.keys(r.months).length > 0)
+        );
+
+        if (incomingHasDetailedRecords || hasExistingRecords) {
+          newHourRecords = mergeHourRecords(newHourRecords, incomingRecords, options.hoursMode);
+          newHoursBySector = computeSectorTotalsFromRecords(newHourRecords);
+          updated.volunteerHourRecords = newHourRecords;
+          updated.volunteerHoursBySector = newHoursBySector;
+          newHours = sumHoursBySector(newHoursBySector);
+          updated.volunteerHours = newHours;
         } else {
-          newHoursBySector = { ...incomingHoursBySector };
-        }
+          if (options.hoursMode === 'add') {
+            const merged: Record<string, number> = { ...previousHoursBySector };
+            if (
+              Object.keys(merged).length === 0 &&
+              existing.volunteerHours !== undefined &&
+              existing.volunteerHours > 0
+            ) {
+              const legacySector = existing.targetGroup?.trim() || 'Nezařazeno';
+              addHoursIntoSectorMap(merged, legacySector, existing.volunteerHours);
+            }
+            for (const [sector, hrs] of Object.entries(incomingHoursBySector)) {
+              addHoursIntoSectorMap(merged, sector, hrs);
+            }
+            newHoursBySector = merged;
+          } else {
+            newHoursBySector = { ...incomingHoursBySector };
+          }
 
-        updated.volunteerHoursBySector = newHoursBySector;
-        newHours = sumHoursBySector(newHoursBySector);
-        updated.volunteerHours = newHours;
+          updated.volunteerHoursBySector = newHoursBySector;
+          newHours = sumHoursBySector(newHoursBySector);
+          updated.volunteerHours = newHours;
+        }
 
         // Zápis změn po jednotlivých odvětvích
         const allSectorKeys = Array.from(
@@ -1374,39 +1677,76 @@ export function matchAndPrepareContactUpdates(
     }
 
     // 2. Ostatní neprázdné doplňující údaje z CSV
-    const distinctTargetGroups = new Set(
-      rows.map(r => (r.targetGroup || '').trim()).filter(Boolean)
+    const distinctTargetGroups = Array.from(
+      new Set(rows.map(r => (r.targetGroup || '').trim()).filter(Boolean))
     );
-    const distinctConnections = new Set(
-      rows.map(r => (r.connectionName || '').trim()).filter(Boolean)
+    const distinctConnections = Array.from(
+      new Set(rows.map(r => (r.connectionName || '').trim()).filter(Boolean))
+    );
+    const distinctDistricts = Array.from(
+      new Set(rows.map(r => (r.volunteerDistrict || '').trim()).filter(Boolean))
     );
 
-    for (const { key, label } of SUPPLEMENTARY_FIELD_META) {
-      // Pokud měl dobrovolník v CSV více různých odvětví / míst, nepřepisujeme je pouze posledním řádkem
-      if (key === 'targetGroup' && distinctTargetGroups.size > 1) {
-        if (!existing.targetGroup?.trim()) {
-          const sortedIncoming = Object.entries(incomingHoursBySector).sort((a, b) => b[1] - a[1]);
-          const primaryGroup =
-            sortedIncoming[0]?.[0] || Array.from(distinctTargetGroups)[0];
-          if (primaryGroup) {
-            updated.targetGroup = primaryGroup;
-            changedFields.push({
-              label,
-              before: '—',
-              after: primaryGroup,
-            });
-          }
-        }
-        continue;
+    // Spárujeme místo + lokalitu + cílovou skupinu z jednotlivých řádků CSV do jednoho řádku působení
+    const incomingAssignments: VolunteerAssignment[] = rows
+      .map(r => ({
+        place: (r.connectionName || '').trim() || undefined,
+        district: (r.volunteerDistrict || '').trim() || undefined,
+        targetGroup: (r.targetGroup || '').trim() || undefined,
+      }))
+      .filter(a => Boolean(a.place || a.district || a.targetGroup));
+
+    if (incomingAssignments.length > 0) {
+      const mergedAssignments = mergeVolunteerAssignments(
+        getVolunteerAssignmentsFromContact(existing),
+        incomingAssignments
+      );
+      if (mergedAssignments.length > 0) {
+        updated.volunteerAssignments = mergedAssignments;
       }
-      if (key === 'connectionName' && distinctConnections.size > 1) {
-        if (!existing.connectionName?.trim()) {
-          const joined = Array.from(distinctConnections).join(', ');
-          updated.connectionName = joined;
+    }
+
+    if (distinctTargetGroups.length > 0) {
+      const mergedGroups = mergeUniqueValues(
+        getMultiValues(existing.targetGroups, existing.targetGroup),
+        distinctTargetGroups
+      );
+      if (mergedGroups.length > 1 || !existing.targetGroup?.trim()) {
+        updated.targetGroups = mergedGroups;
+        updated.targetGroup = mergedGroups.join(', ');
+      }
+    }
+    if (distinctConnections.length > 0) {
+      const mergedConnections = mergeUniqueValues(
+        getMultiValues(existing.connectionNames, existing.connectionName),
+        distinctConnections
+      );
+      if (mergedConnections.length > 1 || !existing.connectionName?.trim()) {
+        updated.connectionNames = mergedConnections;
+        updated.connectionName = mergedConnections.join(', ');
+      }
+    }
+    if (distinctDistricts.length > 0) {
+      const mergedDistricts = mergeUniqueValues(
+        getMultiValues(existing.volunteerDistricts, existing.volunteerDistrict),
+        distinctDistricts
+      );
+      if (mergedDistricts.length > 1 || !existing.volunteerDistrict?.trim()) {
+        updated.volunteerDistricts = mergedDistricts;
+        updated.volunteerDistrict = mergedDistricts.join(', ');
+      }
+    }
+
+    for (const { key, label } of SUPPLEMENTARY_FIELD_META) {
+      // Multi-value pole jsme už bezpečně sloučili výše bez ztráty dřívějších hodnot
+      if (key === 'targetGroup' || key === 'connectionName' || key === 'volunteerDistrict') {
+        const beforeStr = typeof existing[key] === 'string' ? (existing[key] as string).trim() : '';
+        const afterStr = typeof updated[key] === 'string' ? (updated[key] as string).trim() : '';
+        if (afterStr && afterStr !== beforeStr) {
           changedFields.push({
             label,
-            before: '—',
-            after: joined,
+            before: beforeStr || '—',
+            after: afterStr,
           });
         }
         continue;
@@ -1461,6 +1801,7 @@ export function matchAndPrepareContactUpdates(
       previousHoursBySector,
       incomingHoursBySector,
       newHoursBySector,
+      newHourRecords,
       changedFields,
     });
   }

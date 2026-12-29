@@ -593,7 +593,6 @@ export default function RoleProfileFields({
                 required={mode === 'questionnaire'}
                 value={values.orgName}
                 onChange={e => onChange('orgName', e.target.value)}
-                placeholder="Např. Domov pro seniory / Název redakce / Firma"
                 className={inputClasses}
               />
             </div>
@@ -605,7 +604,6 @@ export default function RoleProfileFields({
               type="text"
               value={values.titleBefore}
               onChange={e => onChange('titleBefore', e.target.value)}
-              placeholder="Mgr."
               className={inputClasses}
             />
           </div>
@@ -619,7 +617,6 @@ export default function RoleProfileFields({
               required
               value={values.firstName}
               onChange={e => onChange('firstName', e.target.value)}
-              placeholder="Alena"
               className={inputClasses}
             />
           </div>
@@ -634,7 +631,6 @@ export default function RoleProfileFields({
               required={mode !== 'coordinator'}
               value={values.lastName}
               onChange={e => onChange('lastName', e.target.value)}
-              placeholder="Kovářová"
               className={inputClasses}
             />
           </div>
@@ -647,7 +643,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.birthDate}
                 onChange={e => onChange('birthDate', e.target.value)}
-                placeholder="14.5.1998 nebo 1998-05-14"
                 className={inputClasses}
               />
             </div>
@@ -674,7 +669,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.rc}
                 onChange={e => onChange('rc', e.target.value)}
-                placeholder="985514/1234"
                 className={inputClasses}
               />
             </div>
@@ -688,7 +682,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.phone}
                 onChange={e => onChange('phone', e.target.value)}
-                placeholder="+420 777 123 456"
                 className={inputClasses}
               />
             </div>
@@ -705,7 +698,6 @@ export default function RoleProfileFields({
                 required={mode === 'questionnaire'}
                 value={values.email}
                 onChange={e => onChange('email', e.target.value)}
-                placeholder="alena@seznam.cz"
                 className={inputClasses}
               />
             </div>
@@ -719,7 +711,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.street}
                 onChange={e => onChange('street', e.target.value)}
-                placeholder="Bělohorská 120"
                 className={inputClasses}
               />
             </div>
@@ -732,7 +723,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.city}
                 onChange={e => onChange('city', e.target.value)}
-                placeholder="Praha 6"
                 className={inputClasses}
               />
             </div>
@@ -745,7 +735,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.zip}
                 onChange={e => onChange('zip', e.target.value)}
-                placeholder="160 00"
                 className={inputClasses}
               />
             </div>
@@ -775,7 +764,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.website}
                 onChange={e => onChange('website', e.target.value)}
-                placeholder="https://..."
                 className={inputClasses}
               />
             </div>
@@ -791,7 +779,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.secondaryContact}
                 onChange={e => onChange('secondaryContact', e.target.value)}
-                placeholder="Např. dcera Jana Nováková, +420 602 111 222, jana@email.cz"
                 className={inputClasses}
               />
             </div>
@@ -844,7 +831,6 @@ export default function RoleProfileFields({
                     type="text"
                     value={values.educationField}
                     onChange={e => onChange('educationField', e.target.value)}
-                    placeholder="Např. pedagogika, ekonomie, zdravotnictví..."
                     className={inputClasses}
                   />
                 </div>
@@ -858,7 +844,6 @@ export default function RoleProfileFields({
                   type="text"
                   value={values.profession}
                   onChange={e => onChange('profession', e.target.value)}
-                  placeholder="Student / Účetní / Učitelka v důchodu..."
                   className={inputClasses}
                 />
               </div>
@@ -873,7 +858,6 @@ export default function RoleProfileFields({
                   type="text"
                   value={values.interests}
                   onChange={e => onChange('interests', e.target.value)}
-                  placeholder="Četba, procházky, pečení, historie, deskové hry..."
                   className={inputClasses}
                 />
               </div>
@@ -889,7 +873,6 @@ export default function RoleProfileFields({
                   rows={2}
                   value={values.motivationVolunteering}
                   onChange={e => onChange('motivationVolunteering', e.target.value)}
-                  placeholder="Co vás k dobrovolnictví vede a komu byste chtěl/a pomáhat..."
                   className={inputClasses}
                 />
               </div>
@@ -905,7 +888,6 @@ export default function RoleProfileFields({
                   rows={2}
                   value={values.reasonNeedsVolunteer}
                   onChange={e => onChange('reasonNeedsVolunteer', e.target.value)}
-                  placeholder="Doprovod na procházky, popovídání, předčítání, aktivizace..."
                   className={inputClasses}
                 />
               </div>
@@ -948,7 +930,6 @@ export default function RoleProfileFields({
                       type="text"
                       value={values.preferredVolunteerAge}
                       onChange={e => onChange('preferredVolunteerAge', e.target.value)}
-                      placeholder="Např. 30–50 let / nezáleží"
                       className={inputClasses}
                     />
                   </div>
@@ -965,7 +946,6 @@ export default function RoleProfileFields({
                   type="text"
                   value={values.heardAboutUs}
                   onChange={e => onChange('heardAboutUs', e.target.value)}
-                  placeholder="Web, sociální sítě, od známých, leták..."
                   className={inputClasses}
                 />
               </div>
@@ -980,7 +960,6 @@ export default function RoleProfileFields({
                   type="text"
                   value={values.volunteeredBefore}
                   onChange={e => onChange('volunteeredBefore', e.target.value)}
-                  placeholder="Ne / Ano – např. doučování dětí, návštěvy seniorů..."
                   className={inputClasses}
                 />
               </div>
@@ -997,7 +976,6 @@ export default function RoleProfileFields({
                   rows={2}
                   value={values.limitations}
                   onChange={e => onChange('limitations', e.target.value)}
-                  placeholder="Žádné / hůře slyší / alergie na zvířata / dostupnost MHD..."
                   className={inputClasses}
                 />
               </div>
@@ -1012,7 +990,6 @@ export default function RoleProfileFields({
                   type="text"
                   value={values.recommendations}
                   onChange={e => onChange('recommendations', e.target.value)}
-                  placeholder="Ne / Ano – od koho nebo jaké reference"
                   className={inputClasses}
                 />
               </div>
@@ -1062,7 +1039,6 @@ export default function RoleProfileFields({
                             type="text"
                             value={values.interestAreaDetails[area] || ''}
                             onChange={e => updateInterestAreaDetail(area, e.target.value)}
-                            placeholder="Detailnější popis / upřesnění (volitelné)..."
                             className="mt-2 w-full px-2.5 py-1.5 text-[11px] border border-gray-200 rounded-md focus:ring-2 focus:ring-[#cb2f1d]/30 outline-none text-gray-900 bg-gray-50/70"
                           />
                         )}
@@ -1128,7 +1104,6 @@ export default function RoleProfileFields({
                   type="text"
                   value={values.regularity}
                   onChange={e => onChange('regularity', e.target.value)}
-                  placeholder="Případné upřesnění frekvence (např. 1× týdně, 1× za 14 dní)..."
                   className={inputClasses}
                 />
               </div>
@@ -1237,7 +1212,6 @@ export default function RoleProfileFields({
                   rows={2}
                   value={values.notes}
                   onChange={e => onChange('notes', e.target.value)}
-                  placeholder="Cokoliv dalšího, co by koordinátor měl vědět..."
                   className={inputClasses}
                 />
               </div>
@@ -1289,7 +1263,6 @@ export default function RoleProfileFields({
                 type="text"
                 value={values.dobroklubComment}
                 onChange={e => onChange('dobroklubComment', e.target.value)}
-                placeholder="Příp. komentář k DobroKlubu..."
                 className={inputClasses}
               />
             </div>
@@ -1483,7 +1456,6 @@ export default function RoleProfileFields({
                   rows={2}
                   value={values.clientInterview.customGoal || ''}
                   onChange={e => updateInterview('customGoal', e.target.value)}
-                  placeholder="Vlastní cíl či přání..."
                   className={inputClasses}
                 />
               </div>
@@ -1496,7 +1468,6 @@ export default function RoleProfileFields({
                       type="text"
                       value={values.clientInterview.interviewDate || ''}
                       onChange={e => updateInterview('interviewDate', e.target.value)}
-                      placeholder="Např. 9. 12. 2026"
                       className={inputClasses}
                     />
                   </div>
@@ -1506,7 +1477,6 @@ export default function RoleProfileFields({
                       type="text"
                       value={values.clientInterview.filledBy || ''}
                       onChange={e => updateInterview('filledBy', e.target.value)}
-                      placeholder="Jméno koordinátora"
                       className={inputClasses}
                     />
                   </div>

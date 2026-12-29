@@ -1,4 +1,4 @@
-import { ContactRole } from './types';
+import { ContactRole, VolunteerAssignment, VolunteerHourRecord } from './types';
 
 export type RoleGroup = 'dobrovolnik' | 'prijimajici' | 'partneri' | 'kontakty';
 
@@ -1682,4 +1682,250 @@ export function formatHoursBySector(map?: Record<string, number>): string {
   return getSortedHoursBySector(map)
     .map(([sector, hours]) => `${sector}: ${hours} h`)
     .join(' | ');
+}
+
+export const CZECH_MONTH_ORDER = [
+  'LED',
+  'ÚNO',
+  'BŘE',
+  'DUB',
+  'KVĚ',
+  'ČVN',
+  'ČVC',
+  'SRP',
+  'ZÁŘ',
+  'ŘÍJ',
+  'LIS',
+  'PRO',
+] as const;
+
+/**
+ * Barevné odlišení kategorií přesně podle tabulky Seznam dobrovolníků Letokruhu:
+ * senioři (červená), společník seniora (zelená), děti (modrá), interní pro Letokruh (žlutá).
+ */
+export function getSectorBadgeClass(sector: string): string {
+  const s = (sector || '')
+    .trim()
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  if (s.includes('spolecnik')) {
+    return 'bg-emerald-50 text-emerald-800 border-emerald-200';
+  }
+  if (s.includes('senior')) {
+    return 'bg-rose-50 text-rose-800 border-rose-200';
+  }
+  if (s.includes('deti') || s.includes('dite') || s.includes('mladez')) {
+    return 'bg-sky-50 text-sky-800 border-sky-200';
+  }
+  if (s.includes('interni') || s.includes('letokruh')) {
+    return 'bg-amber-50 text-amber-800 border-amber-200';
+  }
+  return 'bg-slate-100 text-slate-700 border-slate-200';
+}
+
+export function getSortedMonthEntries(months?: Record<string, number>): [string, number][] {
+  if (!months || typeof months !== 'object') return [];
+  const orderMap = new Map<string, number>(CZECH_MONTH_ORDER.map((m, idx) => [m, idx]));
+  return Object.entries(months)
+    .filter(([k, v]) => k.trim() && Number.isFinite(Number(v)) && Number(v) > 0)
+    .sort((a, b) => {
+      const ia = orderMap.get(a[0].toUpperCase()) ?? 99;
+      const ib = orderMap.get(b[0].toUpperCase()) ?? 99;
+      return ia - ib;
+    });
+}
+
+export function formatCzechHours(hours?: number): string {
+  if (hours === undefined || hours === null || !Number.isFinite(Number(hours))) return '0 h';
+  const rounded = roundVolunteerHours(Number(hours));
+  const formatted = Number.isInteger(rounded)
+    ? String(rounded)
+    : rounded.toFixed(1).replace('.', ',');
+  return `${formatted} h`;
+}
+
+export function computeSectorTotalsFromRecords(
+  records?: VolunteerHourRecord[]
+): Record<string, number> {
+  if (!Array.isArray(records) || records.length === 0) return {};
+  const result: Record<string, number> = {};
+  for (const rec of records) {
+    const label = (rec.sector || '').trim();
+    const hrs = Number(rec.hours);
+    if (!label || !Number.isFinite(hrs) || hrs <= 0) continue;
+    const norm = label
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+    const existingKey = Object.keys(result).find(
+      k =>
+        k
+          .toLowerCase()
+          .normalize('NFD')
+          .replace(/[\u0300-\u036f]/g, '') === norm
+    );
+    const key = existingKey || label;
+    result[key] = roundVolunteerHours((result[key] || 0) + hrs);
+  }
+  return result;
+}
+
+export function recordsToFallbackFromSectorMap(
+  map?: Record<string, number>
+): VolunteerHourRecord[] {
+  return getSortedHoursBySector(map).map(([sector, hours]) => ({
+    sector,
+    hours,
+  }));
+}
+
+export function splitMultiValueString(raw?: string): string[] {
+  if (!raw || !raw.trim()) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const part of raw.split(/[,;\n]+/)) {
+    const clean = part.trim();
+    if (!clean) continue;
+    const norm = clean.toLowerCase();
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      result.push(clean);
+    }
+  }
+  return result;
+}
+
+export function getMultiValues(arr?: string[], legacyStr?: string): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  const source = Array.isArray(arr) && arr.length > 0 ? arr : splitMultiValueString(legacyStr);
+  for (const item of source) {
+    const clean = (item || '').trim();
+    if (!clean) continue;
+    const norm = clean.toLowerCase();
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      result.push(clean);
+    }
+  }
+  return result;
+}
+
+export function mergeUniqueValues(existing: string[], incoming: string[]): string[] {
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of [...existing, ...incoming]) {
+    const clean = (item || '').trim();
+    if (!clean) continue;
+    const norm = clean.toLowerCase();
+    if (!seen.has(norm)) {
+      seen.add(norm);
+      result.push(clean);
+    }
+  }
+  return result;
+}
+
+export function getVolunteerAssignmentsFromContact(contact: {
+  volunteerAssignments?: VolunteerAssignment[];
+  connectionName?: string;
+  connectionNames?: string[];
+  volunteerDistrict?: string;
+  volunteerDistricts?: string[];
+  targetGroup?: string;
+  targetGroups?: string[];
+}): VolunteerAssignment[] {
+  if (Array.isArray(contact.volunteerAssignments) && contact.volunteerAssignments.length > 0) {
+    return contact.volunteerAssignments
+      .map(a => ({
+        place: (a.place || '').trim(),
+        district: (a.district || '').trim(),
+        targetGroup: (a.targetGroup || '').trim(),
+      }))
+      .filter(a => a.place || a.district || a.targetGroup);
+  }
+
+  const places = getMultiValues(contact.connectionNames, contact.connectionName);
+  const districts = getMultiValues(contact.volunteerDistricts, contact.volunteerDistrict);
+  const groups = getMultiValues(contact.targetGroups, contact.targetGroup);
+
+  const maxLen = Math.max(places.length, districts.length, groups.length);
+  if (maxLen === 0) return [];
+
+  const rows: VolunteerAssignment[] = [];
+  for (let i = 0; i < maxLen; i++) {
+    rows.push({
+      place: places[i] || '',
+      district: districts[i] || '',
+      targetGroup: groups[i] || '',
+    });
+  }
+  return rows;
+}
+
+export function cleanVolunteerAssignments(
+  assignments: VolunteerAssignment[]
+): VolunteerAssignment[] {
+  return assignments
+    .map(a => ({
+      ...(a.place?.trim() ? { place: a.place.trim() } : {}),
+      ...(a.district?.trim() ? { district: a.district.trim() } : {}),
+      ...(a.targetGroup?.trim() ? { targetGroup: a.targetGroup.trim() } : {}),
+    }))
+    .filter(a => Boolean(a.place || a.district || a.targetGroup));
+}
+
+export function deriveLegacyFieldsFromAssignments(assignments: VolunteerAssignment[]) {
+  const cleaned = cleanVolunteerAssignments(assignments);
+  const connectionNames = mergeUniqueValues(
+    [],
+    cleaned.map(a => a.place || '')
+  );
+  const volunteerDistricts = mergeUniqueValues(
+    [],
+    cleaned.map(a => a.district || '')
+  );
+  const targetGroups = mergeUniqueValues(
+    [],
+    cleaned.map(a => a.targetGroup || '')
+  );
+
+  return {
+    volunteerAssignments: cleaned.length > 0 ? cleaned : undefined,
+    connectionNames: connectionNames.length > 0 ? connectionNames : undefined,
+    connectionName: connectionNames.join(', ') || undefined,
+    volunteerDistricts: volunteerDistricts.length > 0 ? volunteerDistricts : undefined,
+    volunteerDistrict: volunteerDistricts.join(', ') || undefined,
+    targetGroups: targetGroups.length > 0 ? targetGroups : undefined,
+    targetGroup: targetGroups.join(', ') || undefined,
+  };
+}
+
+export function mergeVolunteerAssignments(
+  existing: VolunteerAssignment[],
+  incoming: VolunteerAssignment[]
+): VolunteerAssignment[] {
+  const norm = (s?: string) =>
+    (s || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+  const keyOf = (a: VolunteerAssignment) =>
+    [norm(a.place), norm(a.district), norm(a.targetGroup)].join('||');
+
+  const result: VolunteerAssignment[] = cleanVolunteerAssignments(existing);
+  const seen = new Set(result.map(keyOf));
+
+  for (const inc of cleanVolunteerAssignments(incoming)) {
+    const k = keyOf(inc);
+    if (!seen.has(k)) {
+      seen.add(k);
+      result.push(inc);
+    }
+  }
+  return result;
 }

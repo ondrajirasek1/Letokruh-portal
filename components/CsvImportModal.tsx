@@ -2,7 +2,7 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { contactsService } from '@/lib/contactsService';
-import { CANONICAL_ROLES, CanonicalRole, getSortedHoursBySector } from '@/lib/roleSchema';
+import { CANONICAL_ROLES, CanonicalRole, getSectorBadgeClass, getSortedHoursBySector } from '@/lib/roleSchema';
 import { Contact, ContactStatus, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
 import {
   IMPORT_FIELD_OPTIONS,
@@ -14,6 +14,7 @@ import {
   buildContactsFromCsv,
   detectCsvDelimiter,
   detectHeaderRowIndex,
+  extractYearFromFileName,
   matchAndPrepareContactUpdates,
   parseCsvRows,
 } from '@/lib/csvImport';
@@ -94,15 +95,16 @@ export default function CsvImportModal({
   }, [rawRows, headerRowIndex]);
 
   const builtPreview = useMemo(() => {
-    if (rawRows.length === 0) return { contacts: [], skippedRows: 0 };
+    if (rawRows.length === 0) return { contacts: [], skippedRows: 0, monthlyMatrix: null };
     return buildContactsFromCsv({
       rows: rawRows,
       headerRowIndex,
       columnMap,
       selectedRole,
       selectedStatus,
+      defaultYear: extractYearFromFileName(fileName),
     });
-  }, [rawRows, headerRowIndex, columnMap, selectedRole, selectedStatus]);
+  }, [rawRows, headerRowIndex, columnMap, selectedRole, selectedStatus, fileName]);
 
   const matchPreview = useMemo(() => {
     if (importMode !== 'update_existing' || builtPreview.contacts.length === 0) {
@@ -497,6 +499,18 @@ export default function CsvImportModal({
                     </div>
                   </div>
 
+                  {builtPreview.monthlyMatrix?.isMonthlyMatrix && (
+                    <div className="p-2.5 rounded-lg bg-white border border-emerald-300 text-emerald-900 text-[11px] flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Rozpoznána měsíční tabulka hodin
+                        {builtPreview.monthlyMatrix.year ? <> pro rok <strong>{builtPreview.monthlyMatrix.year}</strong></> : null}
+                        {' '}({Object.keys(builtPreview.monthlyMatrix.monthColumns).length} měsíčních sloupců).
+                        Řádky typu <em>CELKEM:</em> se automaticky přeskočí a každému dobrovolníkovi se uloží rozpis po kategoriích, lokalitách i měsících bez zdvojení.
+                      </span>
+                    </div>
+                  )}
+
                   {/* Volba řádku hlavičky */}
                   <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-[#eaddd3]/70 text-[11px] text-gray-600">
                     <span className="font-semibold text-gray-700">Řádek s názvy sloupců (hlavička):</span>
@@ -560,6 +574,18 @@ export default function CsvImportModal({
                       </select>
                     </div>
                   </div>
+
+                  {builtPreview.monthlyMatrix?.isMonthlyMatrix && (
+                    <div className="p-2.5 rounded-lg bg-white border border-emerald-300 text-emerald-900 text-[11px] flex items-center gap-2">
+                      <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                      <span>
+                        Rozpoznána měsíční tabulka hodin
+                        {builtPreview.monthlyMatrix.year ? <> pro rok <strong>{builtPreview.monthlyMatrix.year}</strong></> : null}
+                        {' '}({Object.keys(builtPreview.monthlyMatrix.monthColumns).length} měsíčních sloupců).
+                        Řádky typu <em>CELKEM:</em> se automaticky přeskočí a každému dobrovolníkovi se uloží rozpis po kategoriích, lokalitách i měsících bez zdvojení.
+                      </span>
+                    </div>
+                  )}
 
                   {/* Volba řádku hlavičky */}
                   <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-emerald-200/80 text-[11px] text-gray-600">
@@ -771,21 +797,24 @@ export default function CsvImportModal({
                                         )}
                                       </span>
                                       {sectorEntries.length > 0 && (
-                                        <div className="flex flex-wrap gap-1 max-w-[260px]">
+                                        <div className="flex flex-wrap gap-1 max-w-[280px]">
                                           {sectorEntries.map(([sector, hrs]) => {
                                             const added = u.incomingHoursBySector?.[sector];
                                             return (
                                               <span
                                                 key={sector}
-                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-semibold"
+                                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full border text-[10px] font-semibold ${getSectorBadgeClass(sector)}`}
                                               >
                                                 <span>{sector}:</span>
                                                 <span className="font-bold">{hrs} h</span>
-                                                {hoursMode === 'add' && added !== undefined && added > 0 && (
-                                                  <span className="text-emerald-700 font-normal">
-                                                    (+{added})
-                                                  </span>
-                                                )}
+                                                {hoursMode === 'add' &&
+                                                  added !== undefined &&
+                                                  added > 0 &&
+                                                  added !== hrs && (
+                                                    <span className="opacity-75 font-normal">
+                                                      (v CSV {added})
+                                                    </span>
+                                                  )}
                                               </span>
                                             );
                                           })}

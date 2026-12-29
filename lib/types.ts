@@ -43,6 +43,22 @@ export interface ClientInterviewData {
   filledBy?: string; // Vyplnil/a
 }
 
+export interface VolunteerHourRecord {
+  id?: string;
+  sector: string; // Cílová skupina / kategorie (např. 'senioři', 'děti', 'společník seniora', 'interní pro Letokruh')
+  district?: string; // Lokalita dobrovolničení (např. 'Praha 4', 'Praha 7')
+  year?: string; // Rok (např. '2026', '2025')
+  hours: number; // Celkový počet hodin v tomto řádku
+  months?: Record<string, number>; // Rozpis po měsících: { LED: 5, ÚNO: 11, ... }
+  activityType?: string; // Typ z tabulky (např. 'DL', 'KR', '1/1')
+}
+
+export interface VolunteerAssignment {
+  place?: string; // Místo dobrovolničení (org. / klient)
+  district?: string; // Lokalita dobrovolničení (MČ Praha)
+  targetGroup?: string; // Cílová skupina ('senioři' | 'společník seniora' | 'děti' | 'interní pro Letokruh' | 'ostatní')
+}
+
 export interface Contact {
   id: string;
   firstName: string;
@@ -115,17 +131,22 @@ export interface Contact {
   verificationCall?: string; // Ověřovací telefonát
   supervision?: string; // Supervize
   contractDate?: string; // Podpis smlouvy - datum
-  volunteerDistrict?: string; // Lokalita dobrovolničení - MČ Praha
-  connectionName?: string; // Místo dobrovolničení (přijímající organizace / klient)
+  volunteerDistrict?: string; // Lokalita dobrovolničení - MČ Praha (souhrn)
+  volunteerDistricts?: string[]; // Více lokalit dobrovolničení (MČ Praha)
+  connectionName?: string; // Místo dobrovolničení (přijímající organizace / klient - souhrn)
+  connectionNames?: string[]; // Více míst dobrovolničení (org. / klient)
   connectionHistory?: string; // Historie předešlých propojení
   startDate?: string; // Začátek propojení
   endDate?: string; // Konec propojení
-  targetGroup?: string; // Cílová skupina (senioři / děti / společník seniora / interní pro Letokruh / ostatní)
+  targetGroup?: string; // Cílová skupina (souhrn)
+  targetGroups?: string[]; // Více cílových skupin (senioři / děti / společník seniora / interní pro Letokruh / ostatní)
+  volunteerAssignments?: VolunteerAssignment[]; // Spárované řádky působení: Místo + Lokalita + Cílová skupina
   predefinedArea?: string; // Oblast - výběr z předdefinovaných kategorií
   mainVolunteerActivity?: string; // Hlavní činnost / oblast dobrovolnictví
   otherActivities?: string; // Jiné činnosti - možnosti (sloučená poznámka)
   volunteerHours?: number; // Dobrovolnické hodiny (celkový součet)
   volunteerHoursBySector?: Record<string, number>; // Rozpis dobrovolnických hodin podle odvětví / cílové skupiny
+  volunteerHourRecords?: VolunteerHourRecord[]; // Detailní záznamy po kategoriích, lokalitách a měsících (z tabulky HODINY)
   grantNotes?: string; // Dotace další kolonky - doplní si Ilonka
   clientInterviewStatus?: string; // Vstupní rozhovor s osobou přijímající
   actionsEvents?: string; // Akce

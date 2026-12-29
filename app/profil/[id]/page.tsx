@@ -4,9 +4,27 @@ import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { contactsService } from '@/lib/contactsService';
-import { Contact, ContactRole, ContactStatus, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
-import { calculateAge, getSortedHoursBySector, getTrainingBadgeMeta, isFieldEnabledForRoles, sumHoursBySector } from '@/lib/roleSchema';
-import SectorHoursEditor, { SectorHourRow, mapToSectorRows, sectorRowsToMap } from '@/components/SectorHoursEditor';
+import { Contact, ContactRole, ContactStatus, ROLE_LABELS, STATUS_LABELS, VolunteerAssignment } from '@/lib/types';
+import {
+  calculateAge,
+  computeSectorTotalsFromRecords,
+  deriveLegacyFieldsFromAssignments,
+  getMultiValues,
+  getTrainingBadgeMeta,
+  getVolunteerAssignmentsFromContact,
+  isFieldEnabledForRoles,
+  sumHoursBySector,
+} from '@/lib/roleSchema';
+import {
+  VolunteerAssignmentsEditor,
+  VolunteerAssignmentsTable,
+} from '@/components/MultiFieldEditor';
+import SectorHoursEditor, {
+  EditableHourRow,
+  VolunteerHoursSummary,
+  contactToEditableHourRows,
+  editableRowsToRecords,
+} from '@/components/SectorHoursEditor';
 import RoleProfileFields, {
   ProfileFormValues,
   buildProfilePayloadForRoles,
@@ -33,9 +51,7 @@ import {
 interface AdminFormValues {
   sequenceNumber: string;
   ageCategory: string;
-  connectionName: string;
-  volunteerDistrict: string;
-  targetGroup: string;
+  volunteerAssignments: VolunteerAssignment[];
   otherActivities: string;
   connectionHistory: string;
   contractDate: string;
@@ -61,9 +77,7 @@ function createEmptyAdminValues(): AdminFormValues {
   return {
     sequenceNumber: '',
     ageCategory: '',
-    connectionName: '',
-    volunteerDistrict: '',
-    targetGroup: '',
+    volunteerAssignments: [],
     otherActivities: '',
     connectionHistory: '',
     contractDate: '',
@@ -90,9 +104,7 @@ function contactToAdminValues(c: Contact): AdminFormValues {
   return {
     sequenceNumber: c.sequenceNumber || '',
     ageCategory: c.ageCategory || '',
-    connectionName: c.connectionName || '',
-    volunteerDistrict: c.volunteerDistrict || '',
-    targetGroup: c.targetGroup || '',
+    volunteerAssignments: getVolunteerAssignmentsFromContact(c),
     otherActivities: c.otherActivities || '',
     connectionHistory: c.connectionHistory || '',
     contractDate: c.contractDate || '',
@@ -152,7 +164,7 @@ export default function ProfilDetailComponent() {
 
   // Pravý sloupec: informace a evidence pro Letokruh (editovatelné v režimu koordinátora)
   const [adminValues, setAdminValues] = useState<AdminFormValues>(createEmptyAdminValues);
-  const [sectorHourRows, setSectorHourRows] = useState<SectorHourRow[]>([]);
+  const [sectorHourRows, setSectorHourRows] = useState<EditableHourRow[]>([]);
 
   // Změna hesla v profilu
   const [newPassword, setNewPassword] = useState('');
@@ -171,10 +183,11 @@ export default function ProfilDetailComponent() {
     setAdminValues(prev => ({ ...prev, [key]: value }));
   };
 
-  const handleSectorHoursChange = (nextRows: SectorHourRow[]) => {
+  const handleSectorHoursChange = (nextRows: EditableHourRow[]) => {
     setSectorHourRows(nextRows);
-    const map = sectorRowsToMap(nextRows);
-    if (Object.keys(map).length > 0) {
+    const records = editableRowsToRecords(nextRows);
+    if (records.length > 0) {
+      const map = computeSectorTotalsFromRecords(records);
       setAdminValues(prev => ({ ...prev, volunteerHours: String(sumHoursBySector(map)) }));
     }
   };
@@ -192,7 +205,7 @@ export default function ProfilDetailComponent() {
           setContact(found);
           setFormValues(contactToProfileValues(found));
           setAdminValues(contactToAdminValues(found));
-          setSectorHourRows(mapToSectorRows(found.volunteerHoursBySector));
+          setSectorHourRows(contactToEditableHourRows(found.volunteerHourRecords, found.volunteerHoursBySector));
         }
       } catch (err) {
         console.error('Failed to load contact:', err);
@@ -255,13 +268,16 @@ export default function ProfilDetailComponent() {
 
     try {
       const rolePayload = buildProfilePayloadForRoles(contact.roles, formValues);
-      const nextHoursBySector = sectorRowsToMap(sectorHourRows);
+      const nextHourRecords = editableRowsToRecords(sectorHourRows);
+      const nextHoursBySector = computeSectorTotalsFromRecords(nextHourRecords);
       const hasSectorBreakdown = Object.keys(nextHoursBySector).length > 0;
       const parsedHours = hasSectorBreakdown
         ? sumHoursBySector(nextHoursBySector)
         : adminValues.volunteerHours.trim() === ''
         ? undefined
         : parseFloat(adminValues.volunteerHours.replace(',', '.'));
+
+      const derivedAssignments = deriveLegacyFieldsFromAssignments(adminValues.volunteerAssignments);
 
       const updateData: Partial<Contact> & { firstName: string; lastName: string } = {
         ...contact,
@@ -271,9 +287,7 @@ export default function ProfilDetailComponent() {
               mb: formValues.mb.trim() || undefined,
               sequenceNumber: adminValues.sequenceNumber.trim() || undefined,
               ageCategory: adminValues.ageCategory.trim() || undefined,
-              connectionName: adminValues.connectionName.trim() || undefined,
-              volunteerDistrict: adminValues.volunteerDistrict.trim() || undefined,
-              targetGroup: adminValues.targetGroup.trim() || undefined,
+              ...derivedAssignments,
               otherActivities: adminValues.otherActivities.trim() || undefined,
               connectionHistory: adminValues.connectionHistory.trim() || undefined,
               contractDate: adminValues.contractDate.trim() || undefined,
@@ -287,6 +301,7 @@ export default function ProfilDetailComponent() {
               childCertificateStatus: adminValues.childCertificateStatus.trim() || undefined,
               volunteerHours: parsedHours !== undefined && !isNaN(parsedHours) ? parsedHours : undefined,
               volunteerHoursBySector: hasSectorBreakdown ? nextHoursBySector : undefined,
+              volunteerHourRecords: nextHourRecords.length > 0 ? nextHourRecords : undefined,
               actionsEvents: adminValues.actionsEvents.trim() || undefined,
               donorThankYouStatus: adminValues.donorThankYouStatus.trim() || undefined,
               communicationStatus: adminValues.communicationStatus.trim() || undefined,
@@ -294,6 +309,7 @@ export default function ProfilDetailComponent() {
               coordinatorName: adminValues.coordinatorName.trim() || undefined,
               grantNotes: adminValues.grantNotes.trim() || undefined,
               coordinatorNote: adminValues.coordinatorNote.trim() || undefined,
+              notes: formValues.notes.trim(),
             }
           : {}),
       };
@@ -307,7 +323,7 @@ export default function ProfilDetailComponent() {
       setContact(updated);
       setFormValues(contactToProfileValues(updated));
       setAdminValues(contactToAdminValues(updated));
-      setSectorHourRows(mapToSectorRows(updated.volunteerHoursBySector));
+      setSectorHourRows(contactToEditableHourRows(updated.volunteerHourRecords, updated.volunteerHoursBySector));
       setSaveSuccess(true);
       if (newPassword) {
         setPasswordChangeSuccess(true);
@@ -401,7 +417,6 @@ export default function ProfilDetailComponent() {
                   required
                   value={authEmail}
                   onChange={e => setAuthEmail(e.target.value)}
-                  placeholder="vas.email@seznam.cz"
                   className={inputClasses}
                 />
               </div>
@@ -413,7 +428,6 @@ export default function ProfilDetailComponent() {
                   required
                   value={authPassword}
                   onChange={e => setAuthPassword(e.target.value)}
-                  placeholder="Zadejte heslo"
                   className={inputClasses}
                 />
               </div>
@@ -486,9 +500,10 @@ export default function ProfilDetailComponent() {
 
           <div className="flex items-center gap-3">
             {saveSuccess && (
-              <div className="hidden sm:flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-700 bg-emerald-50 px-3 py-1.5 rounded-xl border border-emerald-200">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                <span>Uloženo!</span>
+                <span className="hidden sm:inline">Vše uloženo!</span>
+                <span className="sm:hidden">Uloženo!</span>
               </div>
             )}
 
@@ -499,7 +514,7 @@ export default function ProfilDetailComponent() {
               className="px-4 py-2 bg-[#cb2f1d] text-white rounded-xl text-xs font-bold hover:bg-[#a92011] transition shadow-xs disabled:opacity-50 flex items-center gap-1.5"
             >
               <Save className="w-3.5 h-3.5" />
-              <span>{saving ? 'Ukládám...' : 'Uložit změny'}</span>
+              <span>{saving ? 'Ukládám...' : 'Uložit všechny změny'}</span>
             </button>
 
             {isCoordinatorQuery ? (
@@ -565,14 +580,18 @@ export default function ProfilDetailComponent() {
                     Poř. č.: <strong className="text-gray-800">#{isCoordinatorQuery ? adminValues.sequenceNumber : contact.sequenceNumber}</strong>
                   </span>
                 )}
-                {(isCoordinatorQuery ? adminValues.connectionName : contact.connectionName) && (
-                  <span>
-                    Místo / propojení:{' '}
-                    <strong className="text-emerald-800">
-                      {isCoordinatorQuery ? adminValues.connectionName : contact.connectionName}
-                    </strong>
-                  </span>
-                )}
+                {(() => {
+                  const headerPlaces = isCoordinatorQuery
+                    ? deriveLegacyFieldsFromAssignments(adminValues.volunteerAssignments).connectionName
+                    : getMultiValues(contact.connectionNames, contact.connectionName).join(', ');
+                  if (!headerPlaces) return null;
+                  return (
+                    <span>
+                      Místo / propojení:{' '}
+                      <strong className="text-emerald-800">{headerPlaces}</strong>
+                    </span>
+                  );
+                })()}
                 {formValues.city && (
                   <span>
                     Město: <strong className="text-gray-800">{formValues.city}</strong>
@@ -646,7 +665,6 @@ export default function ProfilDetailComponent() {
                           type="password"
                           value={newPassword}
                           onChange={e => setNewPassword(e.target.value)}
-                          placeholder="Zadejte nové heslo"
                           className={inputClasses}
                         />
                       </div>
@@ -656,7 +674,6 @@ export default function ProfilDetailComponent() {
                           type="password"
                           value={confirmNewPassword}
                           onChange={e => setConfirmNewPassword(e.target.value)}
-                          placeholder="Zopakujte nové heslo"
                           className={inputClasses}
                         />
                       </div>
@@ -669,17 +686,6 @@ export default function ProfilDetailComponent() {
                 )}
               </div>
             )}
-
-            <div className="pt-3 border-t border-gray-100 flex items-center justify-end">
-              <button
-                type="submit"
-                disabled={saving}
-                className="px-5 py-2.5 bg-[#cb2f1d] text-white rounded-xl font-bold hover:bg-[#a92011] transition shadow-xs disabled:opacity-50 flex items-center gap-2"
-              >
-                <Save className="w-4 h-4" />
-                <span>{saving ? 'Ukládám změny...' : 'Uložit osobní údaje'}</span>
-              </button>
-            </div>
           </div>
 
           {/* PRAVÝ SLOUPEC (50%): INFORMACE PRO LETOKRUH */}
@@ -704,87 +710,48 @@ export default function ProfilDetailComponent() {
                     <Building2 className="w-4 h-4 text-[#cb2f1d]" />
                     Kde působí &amp; jakou činnost vykonává
                   </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
-                    <div className="sm:col-span-6 flex flex-col justify-end">
-                      <label className="block font-semibold text-gray-700 mb-1">
-                        Místo dobrovolničení (org. / klient)
-                      </label>
-                      <input
-                        type="text"
-                        value={adminValues.connectionName}
-                        onChange={e => handleAdminChange('connectionName', e.target.value)}
-                        placeholder="Domov / jméno klienta"
-                        className={inputClasses}
-                      />
-                    </div>
-                    <div className="sm:col-span-6 flex flex-col justify-end">
-                      <label className="block font-semibold text-gray-700 mb-1">
-                        Lokalita dobrovolničení (MČ Praha)
-                      </label>
-                      <input
-                        type="text"
-                        value={adminValues.volunteerDistrict}
-                        onChange={e => handleAdminChange('volunteerDistrict', e.target.value)}
-                        placeholder="Praha 6, Praha 4..."
-                        className={inputClasses}
-                      />
-                    </div>
+                  <div className="space-y-3.5">
+                    <VolunteerAssignmentsEditor
+                      assignments={adminValues.volunteerAssignments}
+                      onChange={rows => handleAdminChange('volunteerAssignments', rows)}
+                      datalistId="profil-assignments-districts"
+                    />
 
-                    <div className="sm:col-span-5 flex flex-col justify-end">
-                      <label className="block font-semibold text-gray-700 mb-1">Cílová skupina</label>
-                      <select
-                        value={adminValues.targetGroup}
-                        onChange={e => handleAdminChange('targetGroup', e.target.value)}
-                        className={inputClasses}
-                      >
-                        <option value="">— Vyberte —</option>
-                        <option value="senioři">senioři</option>
-                        <option value="děti">děti</option>
-                        <option value="společník seniora">společník seniora</option>
-                        <option value="interní pro Letokruh">interní pro Letokruh</option>
-                        <option value="ostatní">ostatní</option>
-                        {adminValues.targetGroup &&
-                          !['senioři', 'děti', 'společník seniora', 'interní pro Letokruh', 'ostatní'].includes(
-                            adminValues.targetGroup
-                          ) && <option value={adminValues.targetGroup}>{adminValues.targetGroup}</option>}
-                      </select>
-                    </div>
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 pt-1">
+                      <div className="sm:col-span-4 flex flex-col justify-end">
+                        <label className="block font-semibold text-gray-700 mb-1">SEDO/JUDO</label>
+                        <select
+                          value={adminValues.ageCategory}
+                          onChange={e => handleAdminChange('ageCategory', e.target.value)}
+                          className={inputClasses}
+                        >
+                          <option value="">—</option>
+                          <option value="SEDO">SEDO</option>
+                          <option value="JUDO">JUDO</option>
+                        </select>
+                      </div>
 
-                    <div className="sm:col-span-3 flex flex-col justify-end">
-                      <label className="block font-semibold text-gray-700 mb-1">SEDO/JUDO</label>
-                      <select
-                        value={adminValues.ageCategory}
-                        onChange={e => handleAdminChange('ageCategory', e.target.value)}
-                        className={inputClasses}
-                      >
-                        <option value="">—</option>
-                        <option value="SEDO">SEDO</option>
-                        <option value="JUDO">JUDO</option>
-                      </select>
-                    </div>
+                      <div className="sm:col-span-4 flex flex-col justify-end">
+                        <label className="block font-semibold text-gray-700 mb-1">Pořadové číslo</label>
+                        <input
+                          type="text"
+                          value={adminValues.sequenceNumber}
+                          onChange={e => handleAdminChange('sequenceNumber', e.target.value)}
+                          className={inputClasses}
+                        />
+                      </div>
 
-                    <div className="sm:col-span-4 flex flex-col justify-end">
-                      <label className="block font-semibold text-gray-700 mb-1">Pořadové číslo</label>
-                      <input
-                        type="text"
-                        value={adminValues.sequenceNumber}
-                        onChange={e => handleAdminChange('sequenceNumber', e.target.value)}
-                        placeholder="např. 142"
-                        className={inputClasses}
-                      />
-                    </div>
-
-                    <div className="sm:col-span-12 flex flex-col justify-end">
-                      <label className="block font-semibold text-gray-700 mb-1">
-                        Jiné činnosti – možnosti / oblast
-                      </label>
-                      <input
-                        type="text"
-                        value={adminValues.otherActivities}
-                        onChange={e => handleAdminChange('otherActivities', e.target.value)}
-                        placeholder="Doprovody, předčítání, administrativa..."
-                        className={inputClasses}
-                      />
+                      <div className="sm:col-span-12 flex flex-col justify-end">
+                        <label className="block font-semibold text-gray-700 mb-1">
+                          Jiné činnosti – možnosti / oblast
+                        </label>
+                        <input
+                          type="text"
+                          value={adminValues.otherActivities}
+                          onChange={e => handleAdminChange('otherActivities', e.target.value)}
+                          className={inputClasses}
+                        />
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -813,7 +780,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.contractDate}
                         onChange={e => handleAdminChange('contractDate', e.target.value)}
-                        placeholder="např. 14.6.2025"
                         className={inputClasses}
                       />
                     </div>
@@ -823,7 +789,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.startDate}
                         onChange={e => handleAdminChange('startDate', e.target.value)}
-                        placeholder="např. 1.9.2025"
                         className={inputClasses}
                       />
                     </div>
@@ -833,7 +798,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.endDate}
                         onChange={e => handleAdminChange('endDate', e.target.value)}
-                        placeholder="zatím trvá"
                         className={inputClasses}
                       />
                     </div>
@@ -846,7 +810,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.verificationCall}
                         onChange={e => handleAdminChange('verificationCall', e.target.value)}
-                        placeholder="Kdy je potřeba / proběhl dne..."
                         className={inputClasses}
                       />
                     </div>
@@ -856,7 +819,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.supervision}
                         onChange={e => handleAdminChange('supervision', e.target.value)}
-                        placeholder="Datum / termín supervize"
                         className={inputClasses}
                       />
                     </div>
@@ -867,7 +829,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.introTrainingStatus}
                         onChange={e => handleAdminChange('introTrainingStatus', e.target.value)}
-                        placeholder="Ano / Čeká / datum"
                         className={inputClasses}
                       />
                     </div>
@@ -886,6 +847,25 @@ export default function ProfilDetailComponent() {
                   </div>
                 </div>
 
+                {/* 2b. Poznámky (volný textový prostor na informace navíc) */}
+                <div className="space-y-2.5 bg-[#faf6f2]/70 p-4 rounded-xl border border-[#eaddd3]">
+                  <div className="flex items-center justify-between flex-wrap gap-2">
+                    <h3 className="font-bold text-xs text-[#43382d] flex items-center gap-1.5">
+                      <FileText className="w-4 h-4 text-[#cb2f1d]" />
+                      Poznámky
+                    </h3>
+                    <span className="text-[11px] text-gray-500">
+                      Volné poznámky a doplňující údaje navíc
+                    </span>
+                  </div>
+                  <textarea
+                    rows={5}
+                    value={formValues.notes}
+                    onChange={e => handleFieldChange('notes', e.target.value)}
+                    className={`${inputClasses} resize-y leading-relaxed`}
+                  />
+                </div>
+
                 {/* 3. Dokumenty (pro dobrovolníky) */}
                 {isVolunteerLike && (
                   <div className="space-y-3 bg-[#faf6f2]/70 p-4 rounded-xl border border-[#eaddd3]">
@@ -900,7 +880,6 @@ export default function ProfilDetailComponent() {
                           type="text"
                           value={adminValues.healthCertificateStatus}
                           onChange={e => handleAdminChange('healthCertificateStatus', e.target.value)}
-                          placeholder="Dal / ještě ne"
                           className={inputClasses}
                         />
                       </div>
@@ -910,7 +889,6 @@ export default function ProfilDetailComponent() {
                           type="text"
                           value={adminValues.criminalRecordStatus}
                           onChange={e => handleAdminChange('criminalRecordStatus', e.target.value)}
-                          placeholder="Dal / ještě ne"
                           className={inputClasses}
                         />
                       </div>
@@ -920,7 +898,6 @@ export default function ProfilDetailComponent() {
                           type="text"
                           value={adminValues.childCertificateStatus}
                           onChange={e => handleAdminChange('childCertificateStatus', e.target.value)}
-                          placeholder="Dal / neřeší se"
                           className={inputClasses}
                         />
                       </div>
@@ -941,7 +918,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.volunteerHours}
                         onChange={e => handleAdminChange('volunteerHours', e.target.value)}
-                        placeholder="0"
                         className={inputClasses}
                       />
                     </div>
@@ -965,7 +941,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.coordinatorName}
                         onChange={e => handleAdminChange('coordinatorName', e.target.value)}
-                        placeholder="Jméno koordinátora"
                         className={inputClasses}
                       />
                     </div>
@@ -976,7 +951,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.communicationStatus}
                         onChange={e => handleAdminChange('communicationStatus', e.target.value)}
-                        placeholder="Aktuální stav + datum"
                         className={inputClasses}
                       />
                     </div>
@@ -986,7 +960,6 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.actionsEvents}
                         onChange={e => handleAdminChange('actionsEvents', e.target.value)}
-                        placeholder="Účast na akcích..."
                         className={inputClasses}
                       />
                     </div>
@@ -1008,7 +981,6 @@ export default function ProfilDetailComponent() {
                           type="text"
                           value={adminValues.donorThankYouStatus}
                           onChange={e => handleAdminChange('donorThankYouStatus', e.target.value)}
-                          placeholder="Odesláno / Čeká"
                           className={inputClasses}
                         />
                       </div>
@@ -1031,7 +1003,6 @@ export default function ProfilDetailComponent() {
                         rows={2}
                         value={adminValues.connectionHistory}
                         onChange={e => handleAdminChange('connectionHistory', e.target.value)}
-                        placeholder="Archiv předchozích míst dobrovolničení..."
                         className={inputClasses}
                       />
                     </div>
@@ -1043,7 +1014,6 @@ export default function ProfilDetailComponent() {
                         rows={3}
                         value={adminValues.coordinatorNote}
                         onChange={e => handleAdminChange('coordinatorNote', e.target.value)}
-                        placeholder="Interní poznámky, doporučení, historie komunikace..."
                         className={inputClasses}
                       />
                     </div>
@@ -1053,43 +1023,18 @@ export default function ProfilDetailComponent() {
                         type="text"
                         value={adminValues.grantNotes}
                         onChange={e => handleAdminChange('grantNotes', e.target.value)}
-                        placeholder="Dotační poznámky..."
                         className={inputClasses}
                       />
                     </div>
                   </div>
                 </div>
-
-                <div className="pt-3 border-t border-gray-100 flex items-center justify-end gap-3">
-                  {saveSuccess && (
-                    <span className="text-xs font-bold text-emerald-700 flex items-center gap-1">
-                      <CheckCircle2 className="w-4 h-4" /> Změny uloženy!
-                    </span>
-                  )}
-                  <button
-                    type="submit"
-                    disabled={saving}
-                    className="px-5 py-2.5 bg-emerald-600 text-white rounded-xl font-bold hover:bg-emerald-700 transition shadow-xs disabled:opacity-50 flex items-center gap-2"
-                  >
-                    <Save className="w-4 h-4" />
-                    <span>{saving ? 'Ukládám...' : 'Uložit všechny údaje'}</span>
-                  </button>
-                </div>
               </div>
             ) : (
               /* Člen (ne-koordinátor) vidí přehledný stav spolupráce v režimu čtení */
               <div className="space-y-4">
-                <div className="p-4 bg-emerald-50 rounded-xl border border-emerald-200 flex items-center justify-between gap-2">
-                  <div>
-                    <span className="text-[11px] text-emerald-800 font-semibold block">
-                      Místo dobrovolničení / propojení:
-                    </span>
-                    <span className="text-sm font-bold text-emerald-950">
-                      {contact.connectionName || 'Zatím nespárováno (v řešení koordinátora)'}
-                    </span>
-                  </div>
-                  <Heart className="w-5 h-5 text-emerald-600 shrink-0" />
-                </div>
+                <VolunteerAssignmentsTable
+                  assignments={getVolunteerAssignmentsFromContact(contact)}
+                />
 
                 <div className="divide-y divide-gray-100 border border-gray-200 rounded-xl overflow-hidden">
                   <div className="flex justify-between px-4 py-2.5 bg-white">
@@ -1102,18 +1047,6 @@ export default function ProfilDetailComponent() {
                     <div className="flex justify-between px-4 py-2.5 bg-gray-50/50">
                       <span className="text-gray-600">Pobočka (M/B):</span>
                       <strong className="text-gray-800">{contact.mb || '—'}</strong>
-                    </div>
-                  )}
-                  {showRoleField('volunteerDistrict') && (
-                    <div className="flex justify-between px-4 py-2.5 bg-white">
-                      <span className="text-gray-600">Lokalita dobrovolničení:</span>
-                      <strong className="text-gray-800">{contact.volunteerDistrict || contact.district || '—'}</strong>
-                    </div>
-                  )}
-                  {showRoleField('targetGroup') && (
-                    <div className="flex justify-between px-4 py-2.5 bg-gray-50/50">
-                      <span className="text-gray-600">Cílová skupina:</span>
-                      <strong className="text-gray-800">{contact.targetGroup || '—'}</strong>
                     </div>
                   )}
                   {showRoleField('ageCategory') && (
@@ -1145,31 +1078,12 @@ export default function ProfilDetailComponent() {
                     </div>
                   )}
                   {showRoleField('volunteerHours') && (
-                    <div className="px-4 py-2.5 bg-emerald-50/50 space-y-2">
-                      <div className="flex justify-between items-center">
-                        <span className="text-gray-700 font-semibold">Dobrovolnické hodiny celkem:</span>
-                        <span className="font-black text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-md text-xs">
-                          {contact.volunteerHours !== undefined ? `${contact.volunteerHours} h` : '0 h'}
-                        </span>
-                      </div>
-                      {getSortedHoursBySector(contact.volunteerHoursBySector).length > 0 && (
-                        <div className="pt-1 border-t border-emerald-200/60 space-y-1">
-                          <span className="text-[11px] font-semibold text-emerald-900 block">
-                            Rozpis podle odvětví:
-                          </span>
-                          <div className="flex flex-wrap gap-1.5">
-                            {getSortedHoursBySector(contact.volunteerHoursBySector).map(([sector, hrs]) => (
-                              <span
-                                key={sector}
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-xs text-gray-800"
-                              >
-                                <span>{sector}:</span>
-                                <strong className="text-emerald-700">{hrs} h</strong>
-                              </span>
-                            ))}
-                          </div>
-                        </div>
-                      )}
+                    <div className="p-3 bg-white">
+                      <VolunteerHoursSummary
+                        totalHours={contact.volunteerHours}
+                        hoursBySector={contact.volunteerHoursBySector}
+                        records={contact.volunteerHourRecords}
+                      />
                     </div>
                   )}
                   {showRoleField('actionsEvents') && (

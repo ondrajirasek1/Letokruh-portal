@@ -1,9 +1,21 @@
 "use client";
 
 import React, { useState, useEffect } from 'react';
-import { Contact, ContactRole, ContactStatus, Organization } from '@/lib/types';
-import { CANONICAL_ROLES, ROLE_GROUPS, sumHoursBySector } from '@/lib/roleSchema';
-import SectorHoursEditor, { SectorHourRow, mapToSectorRows, sectorRowsToMap } from '@/components/SectorHoursEditor';
+import { Contact, ContactRole, ContactStatus, Organization, VolunteerAssignment } from '@/lib/types';
+import {
+  CANONICAL_ROLES,
+  ROLE_GROUPS,
+  computeSectorTotalsFromRecords,
+  deriveLegacyFieldsFromAssignments,
+  getVolunteerAssignmentsFromContact,
+  sumHoursBySector,
+} from '@/lib/roleSchema';
+import { VolunteerAssignmentsEditor } from '@/components/MultiFieldEditor';
+import SectorHoursEditor, {
+  EditableHourRow,
+  contactToEditableHourRows,
+  editableRowsToRecords,
+} from '@/components/SectorHoursEditor';
 import RoleProfileFields, {
   ProfileFormValues,
   buildProfilePayloadForRoles,
@@ -59,17 +71,15 @@ export default function ContactModal({
   const [verificationCall, setVerificationCall] = useState('');
   const [supervision, setSupervision] = useState('');
   const [contractDate, setContractDate] = useState('');
-  const [volunteerDistrict, setVolunteerDistrict] = useState('');
-  const [connectionName, setConnectionName] = useState('');
+  const [volunteerAssignments, setVolunteerAssignments] = useState<VolunteerAssignment[]>([]);
   const [connectionHistory, setConnectionHistory] = useState('');
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
-  const [targetGroup, setTargetGroup] = useState('');
   const [predefinedArea, setPredefinedArea] = useState('');
   const [mainVolunteerActivity, setMainVolunteerActivity] = useState('');
   const [otherActivities, setOtherActivities] = useState('');
   const [volunteerHours, setVolunteerHours] = useState<number | ''>('');
-  const [sectorHourRows, setSectorHourRows] = useState<SectorHourRow[]>([]);
+  const [sectorHourRows, setSectorHourRows] = useState<EditableHourRow[]>([]);
   const [grantNotes, setGrantNotes] = useState('');
   const [clientInterviewStatus, setClientInterviewStatus] = useState('');
   const [actionsEvents, setActionsEvents] = useState('');
@@ -83,10 +93,11 @@ export default function ContactModal({
     setProfileValues(prev => ({ ...prev, [key]: value }));
   };
 
-  const handleSectorHoursChange = (nextRows: SectorHourRow[]) => {
+  const handleSectorHoursChange = (nextRows: EditableHourRow[]) => {
     setSectorHourRows(nextRows);
-    const map = sectorRowsToMap(nextRows);
-    if (Object.keys(map).length > 0) {
+    const records = editableRowsToRecords(nextRows);
+    if (records.length > 0) {
+      const map = computeSectorTotalsFromRecords(records);
       setVolunteerHours(sumHoursBySector(map));
     }
   };
@@ -112,17 +123,15 @@ export default function ContactModal({
       setVerificationCall(contact.verificationCall || '');
       setSupervision(contact.supervision || '');
       setContractDate(contact.contractDate || '');
-      setVolunteerDistrict(contact.volunteerDistrict || '');
-      setConnectionName(contact.connectionName || '');
+      setVolunteerAssignments(getVolunteerAssignmentsFromContact(contact));
       setConnectionHistory(contact.connectionHistory || '');
       setStartDate(contact.startDate || '');
       setEndDate(contact.endDate || '');
-      setTargetGroup(contact.targetGroup || '');
       setPredefinedArea(contact.predefinedArea || '');
       setMainVolunteerActivity(contact.mainVolunteerActivity || '');
       setOtherActivities(contact.otherActivities || '');
       setVolunteerHours(contact.volunteerHours !== undefined ? contact.volunteerHours : '');
-      setSectorHourRows(mapToSectorRows(contact.volunteerHoursBySector));
+      setSectorHourRows(contactToEditableHourRows(contact.volunteerHourRecords, contact.volunteerHoursBySector));
       setGrantNotes(contact.grantNotes || '');
       setClientInterviewStatus(contact.clientInterviewStatus || '');
       setActionsEvents(contact.actionsEvents || '');
@@ -148,12 +157,10 @@ export default function ContactModal({
       setVerificationCall('');
       setSupervision('');
       setContractDate('');
-      setVolunteerDistrict('Praha 6');
-      setConnectionName('');
+      setVolunteerAssignments([]);
       setConnectionHistory('');
       setStartDate('');
       setEndDate('');
-      setTargetGroup('');
       setPredefinedArea('');
       setMainVolunteerActivity('');
       setOtherActivities('');
@@ -190,13 +197,14 @@ export default function ContactModal({
     setLoading(true);
     try {
       const profilePayload = buildProfilePayloadForRoles(roles, profileValues);
-      const nextHoursBySector = sectorRowsToMap(sectorHourRows);
+      const nextHourRecords = editableRowsToRecords(sectorHourRows);
+      const nextHoursBySector = computeSectorTotalsFromRecords(nextHourRecords);
       const hasSectorBreakdown = Object.keys(nextHoursBySector).length > 0;
       const finalVolunteerHours = hasSectorBreakdown
         ? sumHoursBySector(nextHoursBySector)
         : volunteerHours !== ''
-        ? Number(volunteerHours)
-        : undefined;
+          ? Number(volunteerHours)
+          : undefined;
 
       await onSave({
         ...contact,
@@ -219,17 +227,16 @@ export default function ContactModal({
         verificationCall: verificationCall.trim() || undefined,
         supervision: supervision.trim() || undefined,
         contractDate: contractDate || undefined,
-        volunteerDistrict: volunteerDistrict.trim() || undefined,
-        connectionName: connectionName.trim() || undefined,
+        ...deriveLegacyFieldsFromAssignments(volunteerAssignments),
         connectionHistory: connectionHistory.trim() || undefined,
         startDate: startDate || undefined,
         endDate: endDate || undefined,
-        targetGroup: targetGroup.trim() || undefined,
         predefinedArea: predefinedArea.trim() || undefined,
         mainVolunteerActivity: mainVolunteerActivity.trim() || undefined,
         otherActivities: otherActivities.trim() || undefined,
         volunteerHours: finalVolunteerHours,
         volunteerHoursBySector: hasSectorBreakdown ? nextHoursBySector : undefined,
+        volunteerHourRecords: nextHourRecords.length > 0 ? nextHourRecords : undefined,
         grantNotes: grantNotes.trim() || undefined,
         clientInterviewStatus:
           profilePayload.clientInterviewStatus || clientInterviewStatus.trim() || undefined,
@@ -299,11 +306,10 @@ export default function ContactModal({
           <button
             type="button"
             onClick={() => setActiveTab('profile')}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-              activeTab === 'profile'
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${activeTab === 'profile'
                 ? 'border-[#cb2f1d] text-[#cb2f1d] bg-white rounded-t-lg'
                 : 'border-transparent text-gray-600 hover:text-gray-900'
-            }`}
+              }`}
           >
             <span className="w-2.5 h-2.5 rounded-full bg-amber-400"></span>
             <span>Registrační karta / Osobní profil</span>
@@ -311,11 +317,10 @@ export default function ContactModal({
           <button
             type="button"
             onClick={() => setActiveTab('admin')}
-            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${
-              activeTab === 'admin'
+            className={`px-4 py-2.5 text-xs font-bold border-b-2 transition flex items-center gap-2 ${activeTab === 'admin'
                 ? 'border-[#cb2f1d] text-[#cb2f1d] bg-white rounded-t-lg'
                 : 'border-transparent text-gray-600 hover:text-gray-900'
-            }`}
+              }`}
           >
             <span className="w-2.5 h-2.5 rounded-full bg-blue-500"></span>
             <span>Interní záznam koordinátora (evidence &amp; smlouvy)</span>
@@ -348,11 +353,10 @@ export default function ContactModal({
                             key={role.id}
                             type="button"
                             onClick={() => handleRoleToggle(role.id)}
-                            className={`px-2.5 py-1 rounded-lg font-bold text-xs transition border flex items-center gap-1 ${
-                              isSelected
+                            className={`px-2.5 py-1 rounded-lg font-bold text-xs transition border flex items-center gap-1 ${isSelected
                                 ? `${role.badgeClass} ring-2 ring-offset-1 ring-gray-400 shadow-xs`
                                 : 'bg-white text-gray-600 border-gray-200 hover:bg-gray-50'
-                            }`}
+                              }`}
                           >
                             {isSelected && <Check className="w-3 h-3" />}
                             <span>{role.label}</span>
@@ -408,7 +412,6 @@ export default function ContactModal({
                     type="text"
                     value={sequenceNumber}
                     onChange={e => setSequenceNumber(e.target.value)}
-                    placeholder="např. 142"
                     className={inputCls}
                   />
                 </div>
@@ -419,7 +422,6 @@ export default function ContactModal({
                     type="text"
                     value={coordinatorName}
                     onChange={e => setCoordinatorName(e.target.value)}
-                    placeholder="Tereza / Jana / Radka"
                     className={inputCls}
                   />
                 </div>
@@ -430,7 +432,6 @@ export default function ContactModal({
                     type="text"
                     value={communicationStatus}
                     onChange={e => setCommunicationStatus(e.target.value)}
-                    placeholder="Čeká na schůzku / V řešení"
                     className={inputCls}
                   />
                 </div>
@@ -456,7 +457,6 @@ export default function ContactModal({
                     type="text"
                     value={healthCertificateStatus}
                     onChange={e => setHealthCertificateStatus(e.target.value)}
-                    placeholder="Dal / Čekáme / Nemá"
                     className={inputCls}
                   />
                 </div>
@@ -467,7 +467,6 @@ export default function ContactModal({
                     type="text"
                     value={criminalRecordStatus}
                     onChange={e => setCriminalRecordStatus(e.target.value)}
-                    placeholder="Dodán / Čekáme"
                     className={inputCls}
                   />
                 </div>
@@ -478,7 +477,6 @@ export default function ContactModal({
                     type="text"
                     value={childCertificateStatus}
                     onChange={e => setChildCertificateStatus(e.target.value)}
-                    placeholder="Dodán / Neřeší se"
                     className={inputCls}
                   />
                 </div>
@@ -489,7 +487,6 @@ export default function ContactModal({
                     type="text"
                     value={introTrainingStatus}
                     onChange={e => setIntroTrainingStatus(e.target.value)}
-                    placeholder="Ano / Čeká"
                     className={inputCls}
                   />
                 </div>
@@ -500,25 +497,22 @@ export default function ContactModal({
                     type="text"
                     value={contractDate}
                     onChange={e => setContractDate(e.target.value)}
-                    placeholder="14.6.2022"
                     className={inputCls}
+                  />
+                </div>
+
+                <div className="sm:col-span-12 space-y-2 rounded-xl bg-[#faf6f2]/70 border border-[#eaddd3] p-3">
+                  <div className="text-xs font-bold text-[#43382d]">
+                    Působení dobrovolníka (místo + lokalita + cílová skupina)
+                  </div>
+                  <VolunteerAssignmentsEditor
+                    assignments={volunteerAssignments}
+                    onChange={setVolunteerAssignments}
+                    datalistId="modal-assignments-districts"
                   />
                 </div>
 
                 <div className="sm:col-span-4">
-                  <label className="block font-semibold text-gray-600 mb-1">
-                    Lokalita dobrovolničení (MČ Praha)
-                  </label>
-                  <input
-                    type="text"
-                    value={volunteerDistrict}
-                    onChange={e => setVolunteerDistrict(e.target.value)}
-                    placeholder="Praha 6, Praha 7..."
-                    className={inputCls}
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
                   <label className="block font-semibold text-gray-600 mb-1">
                     Věková kategorie (SEDO/JUDO)
                   </label>
@@ -534,47 +528,11 @@ export default function ContactModal({
                 </div>
 
                 <div className="sm:col-span-3">
-                  <label className="block font-semibold text-gray-600 mb-1">
-                    Cílová skupina
-                  </label>
-                  <select
-                    value={targetGroup}
-                    onChange={e => setTargetGroup(e.target.value)}
-                    className={inputCls}
-                  >
-                    <option value="">— Vyberte —</option>
-                    <option value="senioři">senioři</option>
-                    <option value="děti">děti</option>
-                    <option value="společník seniora">společník seniora</option>
-                    <option value="interní pro Letokruh">interní pro Letokruh</option>
-                    <option value="ostatní">ostatní</option>
-                    {targetGroup &&
-                      !['senioři', 'děti', 'společník seniora', 'interní pro Letokruh', 'ostatní'].includes(
-                        targetGroup
-                      ) && <option value={targetGroup}>{targetGroup}</option>}
-                  </select>
-                </div>
-
-                <div className="sm:col-span-6">
-                  <label className="block font-semibold text-gray-600 mb-1">
-                    Místo dobrovolničení (přijímající org. / klient)
-                  </label>
-                  <input
-                    type="text"
-                    value={connectionName}
-                    onChange={e => setConnectionName(e.target.value)}
-                    placeholder="Domov Elišky Purkyňové / paní Nováková"
-                    className="w-full px-3 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-[#cb2f1d] outline-none bg-white font-bold text-emerald-800"
-                  />
-                </div>
-
-                <div className="sm:col-span-3">
                   <label className="block font-semibold text-gray-600 mb-1">Začátek propojení</label>
                   <input
                     type="text"
                     value={startDate}
                     onChange={e => setStartDate(e.target.value)}
-                    placeholder="1.9.2022"
                     className={inputCls}
                   />
                 </div>
@@ -585,7 +543,6 @@ export default function ContactModal({
                     type="text"
                     value={endDate}
                     onChange={e => setEndDate(e.target.value)}
-                    placeholder="30.6.2023"
                     className={inputCls}
                   />
                 </div>
@@ -598,7 +555,6 @@ export default function ContactModal({
                     type="text"
                     value={otherActivities}
                     onChange={e => setOtherActivities(e.target.value)}
-                    placeholder="Oblast, hlavní činnost, jiné možnosti..."
                     className={inputCls}
                   />
                 </div>
@@ -611,7 +567,6 @@ export default function ContactModal({
                     rows={2}
                     value={connectionHistory}
                     onChange={e => setConnectionHistory(e.target.value)}
-                    placeholder="Archiv předchozích míst dobrovolničení..."
                     className={inputCls}
                   />
                 </div>
@@ -623,7 +578,6 @@ export default function ContactModal({
                     step="0.5"
                     value={volunteerHours}
                     onChange={e => setVolunteerHours(e.target.value === '' ? '' : Number(e.target.value))}
-                    placeholder="42"
                     className={inputCls}
                   />
                 </div>
@@ -634,7 +588,6 @@ export default function ContactModal({
                     type="text"
                     value={supervision}
                     onChange={e => setSupervision(e.target.value)}
-                    placeholder="Datum / účast"
                     className={inputCls}
                   />
                 </div>
@@ -645,7 +598,6 @@ export default function ContactModal({
                     type="text"
                     value={actionsEvents}
                     onChange={e => setActionsEvents(e.target.value)}
-                    placeholder="Vánoční setkání, školení..."
                     className={inputCls}
                   />
                 </div>
@@ -664,7 +616,6 @@ export default function ContactModal({
                     type="text"
                     value={verificationCall}
                     onChange={e => setVerificationCall(e.target.value)}
-                    placeholder="Proběhl / Datum / Poznámka"
                     className={inputCls}
                   />
                 </div>
@@ -675,7 +626,6 @@ export default function ContactModal({
                     type="text"
                     value={donorThankYouStatus}
                     onChange={e => setDonorThankYouStatus(e.target.value)}
-                    placeholder="Odesláno / Čeká (pro dárce)"
                     className={inputCls}
                   />
                 </div>
@@ -686,7 +636,6 @@ export default function ContactModal({
                     type="text"
                     value={ecomailTemplate}
                     onChange={e => setEcomailTemplate(e.target.value)}
-                    placeholder="Název šablony v Ecomailu"
                     className={inputCls}
                   />
                 </div>
@@ -699,7 +648,6 @@ export default function ContactModal({
                     type="text"
                     value={clientInterviewStatus}
                     onChange={e => setClientInterviewStatus(e.target.value)}
-                    placeholder="Vyplňuje se strukturovaně na kartě Registrační karta"
                     className={inputCls}
                   />
                 </div>
@@ -710,7 +658,6 @@ export default function ContactModal({
                     type="text"
                     value={grantNotes}
                     onChange={e => setGrantNotes(e.target.value)}
-                    placeholder="Poznámky k dotacím..."
                     className={inputCls}
                   />
                 </div>
@@ -723,7 +670,6 @@ export default function ContactModal({
                     rows={3}
                     value={coordinatorNote}
                     onChange={e => setCoordinatorNote(e.target.value)}
-                    placeholder="Záznam schůzky, doporučení koordinátora, historie..."
                     className={inputCls}
                   />
                 </div>
