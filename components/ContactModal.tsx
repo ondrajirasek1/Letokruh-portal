@@ -2,7 +2,8 @@
 
 import React, { useState, useEffect } from 'react';
 import { Contact, ContactRole, ContactStatus, Organization } from '@/lib/types';
-import { CANONICAL_ROLES, ROLE_GROUPS } from '@/lib/roleSchema';
+import { CANONICAL_ROLES, ROLE_GROUPS, sumHoursBySector } from '@/lib/roleSchema';
+import SectorHoursEditor, { SectorHourRow, mapToSectorRows, sectorRowsToMap } from '@/components/SectorHoursEditor';
 import RoleProfileFields, {
   ProfileFormValues,
   buildProfilePayloadForRoles,
@@ -68,6 +69,7 @@ export default function ContactModal({
   const [mainVolunteerActivity, setMainVolunteerActivity] = useState('');
   const [otherActivities, setOtherActivities] = useState('');
   const [volunteerHours, setVolunteerHours] = useState<number | ''>('');
+  const [sectorHourRows, setSectorHourRows] = useState<SectorHourRow[]>([]);
   const [grantNotes, setGrantNotes] = useState('');
   const [clientInterviewStatus, setClientInterviewStatus] = useState('');
   const [actionsEvents, setActionsEvents] = useState('');
@@ -79,6 +81,14 @@ export default function ContactModal({
 
   const handleProfileChange = <K extends keyof ProfileFormValues>(key: K, value: ProfileFormValues[K]) => {
     setProfileValues(prev => ({ ...prev, [key]: value }));
+  };
+
+  const handleSectorHoursChange = (nextRows: SectorHourRow[]) => {
+    setSectorHourRows(nextRows);
+    const map = sectorRowsToMap(nextRows);
+    if (Object.keys(map).length > 0) {
+      setVolunteerHours(sumHoursBySector(map));
+    }
   };
 
   useEffect(() => {
@@ -112,6 +122,7 @@ export default function ContactModal({
       setMainVolunteerActivity(contact.mainVolunteerActivity || '');
       setOtherActivities(contact.otherActivities || '');
       setVolunteerHours(contact.volunteerHours !== undefined ? contact.volunteerHours : '');
+      setSectorHourRows(mapToSectorRows(contact.volunteerHoursBySector));
       setGrantNotes(contact.grantNotes || '');
       setClientInterviewStatus(contact.clientInterviewStatus || '');
       setActionsEvents(contact.actionsEvents || '');
@@ -147,6 +158,7 @@ export default function ContactModal({
       setMainVolunteerActivity('');
       setOtherActivities('');
       setVolunteerHours('');
+      setSectorHourRows([]);
       setGrantNotes('');
       setClientInterviewStatus('');
       setActionsEvents('');
@@ -178,6 +190,13 @@ export default function ContactModal({
     setLoading(true);
     try {
       const profilePayload = buildProfilePayloadForRoles(roles, profileValues);
+      const nextHoursBySector = sectorRowsToMap(sectorHourRows);
+      const hasSectorBreakdown = Object.keys(nextHoursBySector).length > 0;
+      const finalVolunteerHours = hasSectorBreakdown
+        ? sumHoursBySector(nextHoursBySector)
+        : volunteerHours !== ''
+        ? Number(volunteerHours)
+        : undefined;
 
       await onSave({
         ...contact,
@@ -209,7 +228,8 @@ export default function ContactModal({
         predefinedArea: predefinedArea.trim() || undefined,
         mainVolunteerActivity: mainVolunteerActivity.trim() || undefined,
         otherActivities: otherActivities.trim() || undefined,
-        volunteerHours: volunteerHours !== '' ? Number(volunteerHours) : undefined,
+        volunteerHours: finalVolunteerHours,
+        volunteerHoursBySector: hasSectorBreakdown ? nextHoursBySector : undefined,
         grantNotes: grantNotes.trim() || undefined,
         clientInterviewStatus:
           profilePayload.clientInterviewStatus || clientInterviewStatus.trim() || undefined,
@@ -627,6 +647,14 @@ export default function ContactModal({
                     onChange={e => setActionsEvents(e.target.value)}
                     placeholder="Vánoční setkání, školení..."
                     className={inputCls}
+                  />
+                </div>
+
+                <div className="sm:col-span-12">
+                  <SectorHoursEditor
+                    rows={sectorHourRows}
+                    onChange={handleSectorHoursChange}
+                    datalistId="modal-sector-suggestions"
                   />
                 </div>
 

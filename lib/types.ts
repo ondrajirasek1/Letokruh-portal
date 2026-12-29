@@ -124,7 +124,8 @@ export interface Contact {
   predefinedArea?: string; // Oblast - výběr z předdefinovaných kategorií
   mainVolunteerActivity?: string; // Hlavní činnost / oblast dobrovolnictví
   otherActivities?: string; // Jiné činnosti - možnosti (sloučená poznámka)
-  volunteerHours?: number; // Dobrovolnické hodiny
+  volunteerHours?: number; // Dobrovolnické hodiny (celkový součet)
+  volunteerHoursBySector?: Record<string, number>; // Rozpis dobrovolnických hodin podle odvětví / cílové skupiny
   grantNotes?: string; // Dotace další kolonky - doplní si Ilonka
   clientInterviewStatus?: string; // Vstupní rozhovor s osobou přijímající
   actionsEvents?: string; // Akce

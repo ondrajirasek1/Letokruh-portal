@@ -2,7 +2,12 @@
 
 import React from 'react';
 import { ClientInterviewData, Contact, ContactRole } from '@/lib/types';
-import { calculateAge, isFieldEnabledForRoles, normalizeCanonicalRole } from '@/lib/roleSchema';
+import {
+  calculateAge,
+  isFieldEnabledForRoles,
+  normalizeCanonicalRole,
+  splitCombinedPersonName,
+} from '@/lib/roleSchema';
 import { Check, CalendarClock, ClipboardList } from 'lucide-react';
 
 // --- Konstanty přesně podle oficiálních PDF registračních karet Letokruhu ---
@@ -287,11 +292,13 @@ export function contactToProfileValues(contact: Contact): ProfileFormValues {
     }
   }
 
+  const splitName = splitCombinedPersonName(contact.firstName, contact.lastName);
+
   return {
     mb: contact.mb || '',
     titleBefore: contact.titleBefore || '',
-    firstName: contact.firstName || '',
-    lastName: contact.lastName || '',
+    firstName: splitName.firstName,
+    lastName: splitName.lastName,
     orgName: contact.orgName || contact.organizationName || '',
     birthDate: contact.birthDate || '',
     rc: contact.rc || '',

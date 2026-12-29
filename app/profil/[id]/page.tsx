@@ -5,7 +5,8 @@ import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { contactsService } from '@/lib/contactsService';
 import { Contact, ContactRole, ContactStatus, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
-import { calculateAge, isFieldEnabledForRoles } from '@/lib/roleSchema';
+import { calculateAge, getSortedHoursBySector, getTrainingBadgeMeta, isFieldEnabledForRoles, sumHoursBySector } from '@/lib/roleSchema';
+import SectorHoursEditor, { SectorHourRow, mapToSectorRows, sectorRowsToMap } from '@/components/SectorHoursEditor';
 import RoleProfileFields, {
   ProfileFormValues,
   buildProfilePayloadForRoles,
@@ -151,6 +152,7 @@ export default function ProfilDetailComponent() {
 
   // Pravý sloupec: informace a evidence pro Letokruh (editovatelné v režimu koordinátora)
   const [adminValues, setAdminValues] = useState<AdminFormValues>(createEmptyAdminValues);
+  const [sectorHourRows, setSectorHourRows] = useState<SectorHourRow[]>([]);
 
   // Změna hesla v profilu
   const [newPassword, setNewPassword] = useState('');
@@ -169,6 +171,14 @@ export default function ProfilDetailComponent() {
     setAdminValues(prev => ({ ...prev, [key]: value }));
   };
 
+  const handleSectorHoursChange = (nextRows: SectorHourRow[]) => {
+    setSectorHourRows(nextRows);
+    const map = sectorRowsToMap(nextRows);
+    if (Object.keys(map).length > 0) {
+      setAdminValues(prev => ({ ...prev, volunteerHours: String(sumHoursBySector(map)) }));
+    }
+  };
+
   useEffect(() => {
     const loadData = async () => {
       if (!contactId) return;
@@ -182,6 +192,7 @@ export default function ProfilDetailComponent() {
           setContact(found);
           setFormValues(contactToProfileValues(found));
           setAdminValues(contactToAdminValues(found));
+          setSectorHourRows(mapToSectorRows(found.volunteerHoursBySector));
         }
       } catch (err) {
         console.error('Failed to load contact:', err);
@@ -244,10 +255,13 @@ export default function ProfilDetailComponent() {
 
     try {
       const rolePayload = buildProfilePayloadForRoles(contact.roles, formValues);
-      const parsedHours =
-        adminValues.volunteerHours.trim() === ''
-          ? undefined
-          : parseFloat(adminValues.volunteerHours.replace(',', '.'));
+      const nextHoursBySector = sectorRowsToMap(sectorHourRows);
+      const hasSectorBreakdown = Object.keys(nextHoursBySector).length > 0;
+      const parsedHours = hasSectorBreakdown
+        ? sumHoursBySector(nextHoursBySector)
+        : adminValues.volunteerHours.trim() === ''
+        ? undefined
+        : parseFloat(adminValues.volunteerHours.replace(',', '.'));
 
       const updateData: Partial<Contact> & { firstName: string; lastName: string } = {
         ...contact,
@@ -272,6 +286,7 @@ export default function ProfilDetailComponent() {
               criminalRecordStatus: adminValues.criminalRecordStatus.trim() || undefined,
               childCertificateStatus: adminValues.childCertificateStatus.trim() || undefined,
               volunteerHours: parsedHours !== undefined && !isNaN(parsedHours) ? parsedHours : undefined,
+              volunteerHoursBySector: hasSectorBreakdown ? nextHoursBySector : undefined,
               actionsEvents: adminValues.actionsEvents.trim() || undefined,
               donorThankYouStatus: adminValues.donorThankYouStatus.trim() || undefined,
               communicationStatus: adminValues.communicationStatus.trim() || undefined,
@@ -292,6 +307,7 @@ export default function ProfilDetailComponent() {
       setContact(updated);
       setFormValues(contactToProfileValues(updated));
       setAdminValues(contactToAdminValues(updated));
+      setSectorHourRows(mapToSectorRows(updated.volunteerHoursBySector));
       setSaveSuccess(true);
       if (newPassword) {
         setPasswordChangeSuccess(true);
@@ -436,10 +452,9 @@ export default function ProfilDetailComponent() {
   const computedAge = showRoleField('age') ? calculateAge(formValues.birthDate) || contact.age : undefined;
 
   const isContractSigned = Boolean((isCoordinatorQuery ? adminValues.contractDate : contact.contractDate)?.trim());
-  const isTrainingDone = Boolean(
-    (isCoordinatorQuery ? adminValues.introTrainingStatus : contact.introTrainingStatus)
-      ?.toLowerCase()
-      .includes('ano') || contact.training?.completed
+  const trainingMeta = getTrainingBadgeMeta(
+    isCoordinatorQuery ? adminValues.introTrainingStatus : contact.introTrainingStatus,
+    contact.training?.completed
   );
   const displayInitials = getInitials(formValues.firstName, formValues.lastName, formValues.orgName);
   const displayName =
@@ -579,14 +594,8 @@ export default function ProfilDetailComponent() {
               Smlouva: {isContractSigned ? `Podepsáno (${isCoordinatorQuery ? adminValues.contractDate : contact.contractDate})` : 'Nepodepsáno'}
             </span>
             {isVolunteerLike && (
-              <span
-                className={`px-3 py-1.5 rounded-xl border ${
-                  isTrainingDone
-                    ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                    : 'bg-amber-50 text-amber-800 border-amber-200'
-                }`}
-              >
-                Školení: {isTrainingDone ? 'Absolvováno' : 'Čeká'}
+              <span className={`px-3 py-1.5 rounded-xl border ${trainingMeta.badgeClass}`}>
+                Školení: {trainingMeta.state === 'done' ? `✓ ${trainingMeta.label}` : trainingMeta.label}
               </span>
             )}
           </div>
@@ -982,6 +991,14 @@ export default function ProfilDetailComponent() {
                       />
                     </div>
 
+                    <div className="sm:col-span-12">
+                      <SectorHoursEditor
+                        rows={sectorHourRows}
+                        onChange={handleSectorHoursChange}
+                        datalistId="profil-sector-suggestions"
+                      />
+                    </div>
+
                     {isDonorOrPartner && (
                       <div className="sm:col-span-12 flex flex-col justify-end">
                         <label className="block font-semibold text-gray-700 mb-1">
@@ -1116,8 +1133,8 @@ export default function ProfilDetailComponent() {
                   {showRoleField('introTrainingStatus') && (
                     <div className="flex justify-between px-4 py-2.5 bg-gray-50/50">
                       <span className="text-gray-600">Vstupní školení:</span>
-                      <strong className={isTrainingDone ? 'text-emerald-700' : 'text-amber-700'}>
-                        {contact.introTrainingStatus || (isTrainingDone ? 'Absolvováno' : 'Čeká')}
+                      <strong className={trainingMeta.textClass}>
+                        {trainingMeta.state === 'done' ? `✓ ${trainingMeta.label}` : trainingMeta.label}
                       </strong>
                     </div>
                   )}
@@ -1128,11 +1145,31 @@ export default function ProfilDetailComponent() {
                     </div>
                   )}
                   {showRoleField('volunteerHours') && (
-                    <div className="flex justify-between items-center px-4 py-2.5 bg-emerald-50/50">
-                      <span className="text-gray-700 font-semibold">Dobrovolnické hodiny:</span>
-                      <span className="font-black text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-md text-xs">
-                        {contact.volunteerHours !== undefined ? `${contact.volunteerHours} h` : '0 h'}
-                      </span>
+                    <div className="px-4 py-2.5 bg-emerald-50/50 space-y-2">
+                      <div className="flex justify-between items-center">
+                        <span className="text-gray-700 font-semibold">Dobrovolnické hodiny celkem:</span>
+                        <span className="font-black text-emerald-700 bg-emerald-100 px-2.5 py-0.5 rounded-md text-xs">
+                          {contact.volunteerHours !== undefined ? `${contact.volunteerHours} h` : '0 h'}
+                        </span>
+                      </div>
+                      {getSortedHoursBySector(contact.volunteerHoursBySector).length > 0 && (
+                        <div className="pt-1 border-t border-emerald-200/60 space-y-1">
+                          <span className="text-[11px] font-semibold text-emerald-900 block">
+                            Rozpis podle odvětví:
+                          </span>
+                          <div className="flex flex-wrap gap-1.5">
+                            {getSortedHoursBySector(contact.volunteerHoursBySector).map(([sector, hrs]) => (
+                              <span
+                                key={sector}
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-emerald-200 text-xs text-gray-800"
+                              >
+                                <span>{sector}:</span>
+                                <strong className="text-emerald-700">{hrs} h</strong>
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                   {showRoleField('actionsEvents') && (

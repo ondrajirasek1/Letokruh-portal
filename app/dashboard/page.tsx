@@ -14,7 +14,9 @@ import {
   RoleGroup,
   CanonicalRole,
   calculateAge,
+  getSortedHoursBySector,
   getTableColumnsForRole,
+  getTrainingBadgeMeta,
 } from '@/lib/roleSchema';
 import {
   Users,
@@ -53,6 +55,7 @@ export default function DashboardPage() {
   const [selectedDistrict, setSelectedDistrict] = useState<string>('all');
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
   const [selectedAgeCategory, setSelectedAgeCategory] = useState<string>('all');
+  const [selectedSector, setSelectedSector] = useState<string>('all');
   const [onlyUntrained, setOnlyUntrained] = useState(false);
 
   // Modální okna
@@ -155,6 +158,24 @@ export default function DashboardPage() {
     return Array.from(set).sort();
   }, [contacts]);
 
+  // Seznam unikátních odvětví / cílových skupin (včetně klíčů z rozpisu hodin)
+  const sectors = useMemo(() => {
+    const map = new Map<string, string>();
+    const addSector = (raw?: string) => {
+      const clean = (raw || '').trim();
+      if (!clean) return;
+      const key = clean.toLowerCase();
+      if (!map.has(key)) map.set(key, clean);
+    };
+    contacts.forEach(c => {
+      addSector(c.targetGroup);
+      if (c.volunteerHoursBySector) {
+        Object.keys(c.volunteerHoursBySector).forEach(addSector);
+      }
+    });
+    return Array.from(map.values()).sort((a, b) => a.localeCompare(b, 'cs'));
+  }, [contacts]);
+
   // Filtrování kontaktů
   const filteredContacts = useMemo(() => {
     return contacts.filter(c => {
@@ -173,6 +194,7 @@ export default function DashboardPage() {
           c.orgName,
           c.connectionName,
           c.targetGroup,
+          c.volunteerHoursBySector ? Object.keys(c.volunteerHoursBySector).join(' ') : '',
           c.ageCategory,
           c.sequenceNumber,
           c.otherActivities,
@@ -230,15 +252,24 @@ export default function DashboardPage() {
         if (cat !== selectedAgeCategory && !hasTag) return false;
       }
 
+      // Odvětví / cílová skupina (včetně rozpisu hodin podle odvětví)
+      if (selectedSector !== 'all') {
+        const targetNorm = selectedSector.toLowerCase();
+        const matchesGroup = (c.targetGroup || '').trim().toLowerCase() === targetNorm;
+        const matchesHoursSector = Boolean(
+          c.volunteerHoursBySector &&
+            Object.keys(c.volunteerHoursBySector).some(k => k.trim().toLowerCase() === targetNorm)
+        );
+        if (!matchesGroup && !matchesHoursSector) return false;
+      }
+
       // Jen neproškolení dobrovolníci
       if (onlyUntrained) {
         const isVol =
           contactMatchesRole(c, 'aktivni_dobrovolnik') ||
           contactMatchesRole(c, 'zajemce') ||
           c.roles?.includes('dobrovolnik');
-        const isTrained =
-          Boolean(c.training?.completed) ||
-          Boolean(c.introTrainingStatus?.toLowerCase().includes('ano'));
+        const isTrained = getTrainingBadgeMeta(c.introTrainingStatus, c.training?.completed).state === 'done';
         if (!isVol || isTrained) {
           return false;
         }
@@ -255,6 +286,7 @@ export default function DashboardPage() {
     selectedDistrict,
     selectedBranch,
     selectedAgeCategory,
+    selectedSector,
     onlyUntrained,
   ]);
 
@@ -605,6 +637,22 @@ export default function DashboardPage() {
                   </select>
                 </div>
 
+                {sectors.length > 0 && (
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-bold text-[#43382d]">Odvětví:</span>
+                    <select
+                      value={selectedSector}
+                      onChange={(e) => setSelectedSector(e.target.value)}
+                      className="bg-gray-50 border border-gray-200 rounded-md px-2 py-1 outline-none text-xs font-semibold text-gray-800"
+                    >
+                      <option value="all">Všechna odvětví</option>
+                      {sectors.map(s => (
+                        <option key={s} value={s}>{s}</option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+
                 <div className="flex items-center gap-1.5">
                   <MapPin className="w-3.5 h-3.5 text-gray-400" />
                   <span>Lokalita:</span>
@@ -854,12 +902,14 @@ export default function DashboardPage() {
                                         ) : <span className="text-gray-400">—</span>;
 
                                       case 'introTrainingStatus': {
-                                        const isDone = c.introTrainingStatus?.toLowerCase().includes('ano') || c.training?.completed;
+                                        const tMeta = getTrainingBadgeMeta(c.introTrainingStatus, c.training?.completed);
                                         return (
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${isDone ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                            }`}>
-                                            <GraduationCap className="w-3 h-3" />
-                                            {c.introTrainingStatus || (isDone ? 'Absolvováno' : 'Čeká')}
+                                          <span
+                                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border whitespace-nowrap ${tMeta.badgeClass}`}
+                                          >
+                                            <GraduationCap className="w-3.5 h-3.5" />
+                                            {tMeta.state === 'done' && !tMeta.label.startsWith('✓') ? '✓ ' : ''}
+                                            {tMeta.label}
                                           </span>
                                         );
                                       }
@@ -867,12 +917,41 @@ export default function DashboardPage() {
                                       case 'contractDate':
                                         return <span className="text-xs text-gray-700 whitespace-nowrap">{c.contractDate || '—'}</span>;
 
-                                      case 'volunteerHours':
-                                        return c.volunteerHours ? (
-                                          <span className="font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 text-xs">
-                                            {c.volunteerHours} h
-                                          </span>
-                                        ) : <span className="text-gray-400">—</span>;
+                                      case 'volunteerHours': {
+                                        const sectorEntries = getSortedHoursBySector(c.volunteerHoursBySector);
+                                        if (!c.volunteerHours && sectorEntries.length === 0) {
+                                          return <span className="text-gray-400">—</span>;
+                                        }
+                                        return (
+                                          <div className="space-y-1">
+                                            <span className="inline-flex font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-md border border-emerald-200 text-xs whitespace-nowrap">
+                                              {c.volunteerHours ?? 0} h
+                                            </span>
+                                            {sectorEntries.length > 0 && (
+                                              <div className="flex flex-wrap gap-1 max-w-[190px]">
+                                                {sectorEntries.map(([sector, hrs]) => {
+                                                  const isHighlighted =
+                                                    selectedSector !== 'all' &&
+                                                    sector.trim().toLowerCase() === selectedSector.toLowerCase();
+                                                  return (
+                                                    <span
+                                                      key={sector}
+                                                      className={`inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded text-[10px] border whitespace-nowrap ${
+                                                        isHighlighted
+                                                          ? 'bg-amber-100 text-amber-950 border-amber-400 font-bold'
+                                                          : 'bg-gray-50 text-gray-700 border-gray-200 font-medium'
+                                                      }`}
+                                                    >
+                                                      <span>{sector}:</span>
+                                                      <span className="font-bold">{hrs} h</span>
+                                                    </span>
+                                                  );
+                                                })}
+                                              </div>
+                                            )}
+                                          </div>
+                                        );
+                                      }
 
                                       case 'coordinatorName':
                                         return c.coordinatorName ? (

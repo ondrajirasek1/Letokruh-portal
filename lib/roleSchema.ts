@@ -1417,6 +1417,134 @@ export function getFieldsForRole(role: CanonicalRole): FieldDefinition[] {
   return UNIFIED_FIELDS.filter(f => f.roles[role]);
 }
 
+export interface TrainingBadgeMeta {
+  state: 'done' | 'waiting' | 'no';
+  label: string;
+  badgeClass: string;
+  textClass: string;
+}
+
+/**
+ * Spolehlivě vyhodnotí stav vstupního školení a vrátí výrazně odlišené barvy:
+ * - proškolen/a (zelená): "ano", "absolvováno", "proběhlo", "proškolen", "hotovo", "splněno", "ok", "✓", datum (např. "14.5.2025")
+ * - neproškolen/a (červená): "ne", "neprošel", "nemá", "odmítl", "bez školení"
+ * - čeká (oranžová/žlutá): prázdné, "čeká", "plán", cokoliv rozpracovaného
+ */
+export function getTrainingBadgeMeta(status?: string, trainingCompleted?: boolean): TrainingBadgeMeta {
+  const raw = (status || '').trim();
+  const norm = raw
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '');
+
+  const isNegative =
+    norm === 'ne' ||
+    norm.startsWith('ne ') ||
+    norm.startsWith('ne,') ||
+    norm.startsWith('nepro') ||
+    norm.startsWith('neabs') ||
+    norm.includes('odmit') ||
+    norm.includes('bez skolen') ||
+    norm === 'nema';
+
+  const isWaiting =
+    !norm ||
+    norm.includes('ceka') ||
+    norm.includes('plan') ||
+    norm.includes('domluv') ||
+    norm.includes('termin') ||
+    norm.includes('reseni');
+
+  const hasDate = /\b\d{1,2}\.\s*\d{1,2}\./.test(raw) || /\b\d{4}-\d{2}-\d{2}\b/.test(raw);
+  const hasDoneKeyword =
+    norm.startsWith('ano') ||
+    norm.includes(' absolv') ||
+    norm.startsWith('absolv') ||
+    norm.includes('proskol') ||
+    norm.includes('prosel') ||
+    norm.includes('probeh') ||
+    norm.includes('hotov') ||
+    norm.includes('spln') ||
+    norm.includes('dokonc') ||
+    norm === 'ok' ||
+    norm === 'yes' ||
+    norm === '1' ||
+    raw.includes('✓') ||
+    raw.includes('✔');
+
+  if (trainingCompleted || (!isNegative && (hasDoneKeyword || (hasDate && !norm.includes('ceka') && !norm.includes('plan'))))) {
+    return {
+      state: 'done',
+      label: raw || 'Absolvováno',
+      badgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-300',
+      textClass: 'text-emerald-700',
+    };
+  }
+
+  if (isNegative) {
+    return {
+      state: 'no',
+      label: raw || 'Ne',
+      badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+      textClass: 'text-rose-700',
+    };
+  }
+
+  return {
+    state: 'waiting',
+    label: raw || 'Čeká',
+    badgeClass: 'bg-amber-50 text-amber-800 border-amber-300',
+    textClass: 'text-amber-700',
+  };
+}
+
+function isAllCapsWord(word: string): boolean {
+  const letters = word.replace(/[^A-Za-zÀ-ž]/g, '');
+  return letters.length >= 2 && letters === letters.toUpperCase() && letters !== letters.toLowerCase();
+}
+
+/**
+ * Rozdělí celé jméno na křestní jméno a příjmení, pokud jsou oba údaje omylem v jednom poli.
+ * Rozpozná i pořadí "PŘÍJMENÍ Jméno" (např. "BARTOŠ Václav" -> firstName: "Václav", lastName: "BARTOŠ").
+ */
+export function splitCombinedPersonName(
+  firstName?: string,
+  lastName?: string
+): { firstName: string; lastName: string } {
+  const f = (firstName || '').trim();
+  const l = (lastName || '').trim();
+
+  // Už je vyplněno obojí zvlášť -> neměníme
+  if (f && l) return { firstName: f, lastName: l };
+
+  const single = f || l;
+  if (!single) return { firstName: '', lastName: '' };
+
+  const parts = single.split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return { firstName: f, lastName: l };
+
+  // Pokud je první slovo VELKÝMI PÍSMENY a druhé není (např. "BARTOŠ Václav"), je příjmení první
+  if (isAllCapsWord(parts[0]) && !isAllCapsWord(parts[1])) {
+    return {
+      firstName: parts.slice(1).join(' '),
+      lastName: parts[0],
+    };
+  }
+
+  // Pokud přišlo z kolonky příjmení (firstName je prázdné), u 2 slov je časté pořadí "Příjmení Jméno"
+  if (!f && l && parts.length === 2) {
+    return {
+      firstName: parts[1],
+      lastName: parts[0],
+    };
+  }
+
+  return {
+    firstName: parts[0],
+    lastName: parts.slice(1).join(' '),
+  };
+}
+
 // Sloupce pro zobrazení tabulky pro konkrétní roli
 export interface RoleTableColumn {
   key: string;
@@ -1517,4 +1645,41 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
         { key: 'status', label: 'Stav' },
       ];
   }
+}
+
+export function roundVolunteerHours(val: number): number {
+  return Math.round(val * 100) / 100;
+}
+
+export function normalizeHoursBySector(
+  map?: Record<string, number>
+): Record<string, number> {
+  if (!map || typeof map !== 'object') return {};
+  const result: Record<string, number> = {};
+  for (const [rawKey, rawVal] of Object.entries(map)) {
+    const key = rawKey.trim();
+    const num = Number(rawVal);
+    if (!key || !Number.isFinite(num) || num <= 0) continue;
+    result[key] = roundVolunteerHours((result[key] || 0) + num);
+  }
+  return result;
+}
+
+export function sumHoursBySector(map?: Record<string, number>): number {
+  const normalized = normalizeHoursBySector(map);
+  return roundVolunteerHours(
+    Object.values(normalized).reduce((sum, h) => sum + h, 0)
+  );
+}
+
+export function getSortedHoursBySector(
+  map?: Record<string, number>
+): [string, number][] {
+  return Object.entries(normalizeHoursBySector(map)).sort((a, b) => b[1] - a[1]);
+}
+
+export function formatHoursBySector(map?: Record<string, number>): string {
+  return getSortedHoursBySector(map)
+    .map(([sector, hours]) => `${sector}: ${hours} h`)
+    .join(' | ');
 }

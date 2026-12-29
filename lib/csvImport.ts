@@ -1,5 +1,11 @@
 import { Contact, ContactRole, ContactStatus } from './types';
-import { calculateAge, CanonicalRole } from './roleSchema';
+import {
+  calculateAge,
+  CanonicalRole,
+  normalizeHoursBySector,
+  roundVolunteerHours,
+  sumHoursBySector,
+} from './roleSchema';
 
 export type ImportFieldKey =
   | 'ignore'
@@ -99,7 +105,7 @@ export const IMPORT_FIELD_OPTIONS: ImportFieldOption[] = [
   { key: 'connectionName', label: 'Místo dobrovolničení / Propojení (org. / klient)' },
   { key: 'volunteerDistrict', label: 'Lokalita dobrovolničení (MČ Praha)' },
   { key: 'connectionHistory', label: 'Historie předešlých propojení' },
-  { key: 'targetGroup', label: 'Cílová skupina' },
+  { key: 'targetGroup', label: 'Odvětví / Cílová skupina' },
   { key: 'otherActivities', label: 'Oblast / Hlavní činnost / Jiné činnosti (sloučit)' },
   { key: 'volunteerHours', label: 'Dobrovolnické hodiny' },
   { key: 'healthCertificateStatus', label: 'Zdravotní posudek' },
@@ -280,7 +286,7 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h === 'sedo/judo' || h === 'judo/sedo' || h === 'vekova kategorie') return 'ageCategory';
   if (h === 'www' || h === 'web' || h === 'website') return 'website';
   if (h === 'role') return 'role';
-  if (h === 'kategorie') return 'targetGroup';
+  if (h === 'kategorie' || h === 'odvetvi' || h === 'program' || h === 'segment') return 'targetGroup';
   if (h === 'akce') return 'actionsEvents';
   if (h === 'vzdelani') return 'education';
   if (h === 'profese') return 'profession';
@@ -346,7 +352,7 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h.includes('smlouv')) return 'contractDate';
   if (h.includes('zacatek')) return 'startDate';
   if (h.includes('konec') || h.includes('ukonceni')) return 'endDate';
-  if (h.includes('cilova skupina')) return 'targetGroup';
+  if (h.includes('cilova skupina') || h.includes('odvetvi') || h.includes('program dobrovol') || h.includes('typ cinnosti')) return 'targetGroup';
   if (
     h.includes('jine cinnosti') ||
     h.includes('jine moznosti') ||
@@ -430,6 +436,17 @@ export function autoMapHeaders(headerRow: string[]): Record<number, ImportFieldK
     }
   });
 
+  // Pokud je namapovaný jen sloupec "Příjmení" bez samostatného "Jméno", rozdělíme jej automaticky jako celé jméno
+  const values = Object.values(mapping);
+  if (values.includes('lastName') && !values.includes('firstName') && !values.includes('fullName')) {
+    for (const [k, v] of Object.entries(mapping)) {
+      if (v === 'lastName') {
+        mapping[Number(k)] = 'fullName';
+        break;
+      }
+    }
+  }
+
   return mapping;
 }
 
@@ -494,6 +511,23 @@ function splitFullName(raw: string): {
   const parts = text.split(/\s+/).filter(Boolean);
   if (parts.length === 0) return { firstName: '', lastName: '', titleBefore, age, ageCategory };
   if (parts.length === 1) return { firstName: parts[0], lastName: '', titleBefore, age, ageCategory };
+
+  // Detekce pořadí "PŘÍJMENÍ Jméno" (např. "BARTOŠ Václav")
+  const firstLetters = parts[0].replace(/[^A-Za-zÀ-ž]/g, '');
+  const secondLetters = parts[1].replace(/[^A-Za-zÀ-ž]/g, '');
+  const firstIsAllCaps = firstLetters.length >= 2 && firstLetters === firstLetters.toUpperCase() && firstLetters !== firstLetters.toLowerCase();
+  const secondIsAllCaps = secondLetters.length >= 2 && secondLetters === secondLetters.toUpperCase() && secondLetters !== secondLetters.toLowerCase();
+
+  if (firstIsAllCaps && !secondIsAllCaps) {
+    return {
+      firstName: parts.slice(1).join(' '),
+      lastName: parts[0],
+      titleBefore,
+      age,
+      ageCategory,
+    };
+  }
+
   return {
     firstName: parts[0],
     lastName: parts.slice(1).join(' '),
@@ -836,6 +870,36 @@ export function buildContactsFromCsv({
 
     const otherActivities = otherActivitiesParts.join(' | ') || undefined;
 
+    // Pokud skončilo celé jméno jen v jedné kolonce (např. jen v příjmení jako "BARTOŠ Václav"), rozdělíme jej
+    if ((!firstName && lastName) || (firstName && !lastName)) {
+      const combined = (firstName || lastName).trim();
+      const words = combined.split(/\s+/).filter(Boolean);
+      if (words.length >= 2) {
+        const parsed = splitFullName(combined);
+        if (!firstName && lastName) {
+          // Z kolonky příjmení bývá u 2 slov pořadí "Příjmení Jméno"
+          const firstLetters = words[0].replace(/[^A-Za-zÀ-ž]/g, '');
+          const firstIsAllCaps =
+            firstLetters.length >= 2 &&
+            firstLetters === firstLetters.toUpperCase() &&
+            firstLetters !== firstLetters.toLowerCase();
+          if (firstIsAllCaps || words.length === 2) {
+            firstName = parsed.firstName !== words[0] ? parsed.firstName : words.slice(1).join(' ');
+            lastName = parsed.firstName !== words[0] ? parsed.lastName : words[0];
+          } else {
+            firstName = parsed.firstName;
+            lastName = parsed.lastName;
+          }
+        } else {
+          firstName = parsed.firstName;
+          lastName = parsed.lastName;
+        }
+        if (parsed.titleBefore && !titleBefore) titleBefore = parsed.titleBefore;
+        if (parsed.age && !age) age = parsed.age;
+        if (parsed.ageCategory && !ageCategory) ageCategory = parsed.ageCategory;
+      }
+    }
+
     // Přeskočíme řádek, pokud nemá žádný identifikační údaj (jméno, příjmení, organizaci, e-mail, telefon ani pořadové číslo)
     if (!firstName && !lastName && !orgName && !email && !phone && !sequenceNumber) {
       skippedRows++;
@@ -851,6 +915,13 @@ export function buildContactsFromCsv({
     if (birthDate && !age) {
       age = calculateAge(birthDate);
     }
+
+    // Pokud řádek obsahuje dobrovolnické hodiny i odvětví/cílovou skupinu, rovnou uložíme rozpis po odvětvích
+    const initialSectorLabel = targetGroup?.trim();
+    const volunteerHoursBySector =
+      volunteerHours !== undefined && volunteerHours > 0 && initialSectorLabel
+        ? { [initialSectorLabel]: roundHours(volunteerHours) }
+        : undefined;
 
     // Určení role: striktně podle volby uživatele
     let roles: ContactRole[];
@@ -909,6 +980,7 @@ export function buildContactsFromCsv({
       ...(targetGroup ? { targetGroup } : {}),
       ...(otherActivities ? { otherActivities } : {}),
       ...(volunteerHours !== undefined ? { volunteerHours } : {}),
+      ...(volunteerHoursBySector ? { volunteerHoursBySector } : {}),
       ...(motivationVolunteering ? { motivationVolunteering } : {}),
       ...(reasonNeedsVolunteer ? { reasonNeedsVolunteer } : {}),
       ...(genderPreference ? { genderPreference } : {}),
@@ -968,6 +1040,11 @@ export function parseHoursValue(raw: string): number | undefined {
 
 export type MatchByStrategy = 'auto' | 'name' | 'email' | 'sequenceNumber';
 export type HoursUpdateMode = 'add' | 'replace';
+export type SectorGroupField =
+  | 'targetGroup'
+  | 'connectionName'
+  | 'otherActivities'
+  | 'volunteerDistrict';
 
 export interface ContactUpdatePreview {
   existingContact: Contact;
@@ -977,6 +1054,9 @@ export interface ContactUpdatePreview {
   previousHours: number | undefined;
   incomingHours: number | undefined;
   newHours: number | undefined;
+  previousHoursBySector: Record<string, number>;
+  incomingHoursBySector: Record<string, number>;
+  newHoursBySector: Record<string, number>;
   changedFields: { label: string; before: string; after: string }[];
 }
 
@@ -997,7 +1077,7 @@ const SUPPLEMENTARY_FIELD_META: { key: keyof Contact; label: string }[] = [
   { key: 'connectionName', label: 'Místo dobrovolničení / Propojení' },
   { key: 'volunteerDistrict', label: 'Lokalita dobrovolničení (MČ Praha)' },
   { key: 'connectionHistory', label: 'Historie předešlých propojení' },
-  { key: 'targetGroup', label: 'Cílová skupina' },
+  { key: 'targetGroup', label: 'Odvětví / Cílová skupina' },
   { key: 'otherActivities', label: 'Jiné činnosti – možnosti' },
   { key: 'district', label: 'Městská část' },
   { key: 'contractDate', label: 'Podpis smlouvy' },
@@ -1091,6 +1171,62 @@ function findMatchingContact(
   return null;
 }
 
+function cleanSectorValue(raw?: string): string {
+  if (!raw) return '';
+  const firstPart = raw.split('|')[0].trim();
+  if (!firstPart) return '';
+  // Odstraníme případný prefix "Oblast: ", "Hlavní činnost: " apod. přidaný při sloučení sloupců
+  const colonIdx = firstPart.indexOf(':');
+  if (colonIdx > 0 && colonIdx <= 28) {
+    const cleaned = firstPart.slice(colonIdx + 1).trim();
+    if (cleaned) return cleaned;
+  }
+  return firstPart;
+}
+
+function getRowSectorLabel(
+  row: Contact,
+  sectorField: SectorGroupField,
+  allowFallback: boolean
+): string {
+  const readField = (field: SectorGroupField): string => {
+    const val = row[field];
+    if (typeof val !== 'string') return '';
+    return field === 'otherActivities' ? cleanSectorValue(val) : val.trim();
+  };
+
+  const primary = readField(sectorField);
+  if (primary) return primary;
+
+  if (!allowFallback) return '';
+
+  const fallbackOrder: SectorGroupField[] = [
+    'targetGroup',
+    'otherActivities',
+    'connectionName',
+    'volunteerDistrict',
+  ];
+  for (const field of fallbackOrder) {
+    if (field === sectorField) continue;
+    const val = readField(field);
+    if (val) return val;
+  }
+  return '';
+}
+
+function addHoursIntoSectorMap(
+  target: Record<string, number>,
+  sectorLabel: string,
+  hours: number
+): void {
+  const cleanLabel = sectorLabel.trim();
+  if (!cleanLabel || !Number.isFinite(hours) || hours <= 0) return;
+  const norm = normalizeText(cleanLabel);
+  const existingKey = Object.keys(target).find(k => normalizeText(k) === norm);
+  const key = existingKey || cleanLabel;
+  target[key] = roundVolunteerHours((target[key] || 0) + hours);
+}
+
 /**
  * Spáruje řádky z CSV s již existujícími kontakty v databázi a připraví jejich aktualizaci.
  * Nikdy nevytváří nové kontakty ani nemění stávající role/stavy.
@@ -1101,8 +1237,10 @@ export function matchAndPrepareContactUpdates(
   options: {
     hoursMode: HoursUpdateMode;
     matchBy: MatchByStrategy;
+    sectorField?: SectorGroupField;
   }
 ): MatchUpdateResult {
+  const sectorField: SectorGroupField = options.sectorField || 'targetGroup';
   const grouped = new Map<
     string,
     {
@@ -1145,22 +1283,87 @@ export function matchAndPrepareContactUpdates(
     const updated: Contact = { ...existing, updatedAt: nowIso };
     const changedFields: { label: string; before: string; after: string }[] = [];
 
-    // 1. Dobrovolnické hodiny (sečteme všechny spárované řádky tohoto kontaktu z CSV)
-    const hoursFromRows = rows
-      .map(r => r.volunteerHours)
-      .filter((h): h is number => h !== undefined && !isNaN(h));
+    const previousHoursBySector = normalizeHoursBySector(existing.volunteerHoursBySector);
+    const incomingHoursBySector: Record<string, number> = {};
+    let newHoursBySector: Record<string, number> = { ...previousHoursBySector };
+
+    // 1. Dobrovolnické hodiny (včetně rozpisu po odvětvích)
+    const rowsWithHours = rows.filter(
+      r => r.volunteerHours !== undefined && !isNaN(r.volunteerHours)
+    );
+    const hasAnyIncomingSector = rowsWithHours.some(r =>
+      Boolean(getRowSectorLabel(r, sectorField, true))
+    );
+    const hasExistingSectorBreakdown = Object.keys(previousHoursBySector).length > 0;
+    const trackBySector = hasAnyIncomingSector || hasExistingSectorBreakdown;
 
     let incomingHours: number | undefined = undefined;
     let newHours: number | undefined = existing.volunteerHours;
 
-    if (hoursFromRows.length > 0) {
-      incomingHours = roundHours(hoursFromRows.reduce((sum, h) => sum + h, 0));
-      newHours =
-        options.hoursMode === 'add'
-          ? roundHours((existing.volunteerHours || 0) + incomingHours)
-          : incomingHours;
+    if (rowsWithHours.length > 0) {
+      incomingHours = roundHours(
+        rowsWithHours.reduce((sum, r) => sum + (r.volunteerHours || 0), 0)
+      );
 
-      updated.volunteerHours = newHours;
+      if (trackBySector) {
+        for (const r of rowsWithHours) {
+          const hrs = r.volunteerHours || 0;
+          if (hrs <= 0) continue;
+          const sectorLabel =
+            getRowSectorLabel(r, sectorField, true) ||
+            (existing.targetGroup?.trim() || 'Nezařazeno');
+          addHoursIntoSectorMap(incomingHoursBySector, sectorLabel, hrs);
+        }
+
+        if (options.hoursMode === 'add') {
+          const merged: Record<string, number> = { ...previousHoursBySector };
+          // Pokud měl kontakt dříve jen celkový počet hodin bez rozpisu, zachováme ho pod původní cílovou skupinou / Nezařazeno
+          if (
+            Object.keys(merged).length === 0 &&
+            existing.volunteerHours !== undefined &&
+            existing.volunteerHours > 0
+          ) {
+            const legacySector = existing.targetGroup?.trim() || 'Nezařazeno';
+            addHoursIntoSectorMap(merged, legacySector, existing.volunteerHours);
+          }
+          for (const [sector, hrs] of Object.entries(incomingHoursBySector)) {
+            addHoursIntoSectorMap(merged, sector, hrs);
+          }
+          newHoursBySector = merged;
+        } else {
+          newHoursBySector = { ...incomingHoursBySector };
+        }
+
+        updated.volunteerHoursBySector = newHoursBySector;
+        newHours = sumHoursBySector(newHoursBySector);
+        updated.volunteerHours = newHours;
+
+        // Zápis změn po jednotlivých odvětvích
+        const allSectorKeys = Array.from(
+          new Set([
+            ...Object.keys(previousHoursBySector),
+            ...Object.keys(newHoursBySector),
+          ])
+        );
+        for (const sectorKey of allSectorKeys) {
+          const beforeVal = previousHoursBySector[sectorKey] || 0;
+          const afterVal = newHoursBySector[sectorKey] || 0;
+          if (beforeVal !== afterVal) {
+            changedFields.push({
+              label: `Hodiny – ${sectorKey}`,
+              before: `${beforeVal} h`,
+              after: `${afterVal} h`,
+            });
+          }
+        }
+      } else {
+        newHours =
+          options.hoursMode === 'add'
+            ? roundHours((existing.volunteerHours || 0) + incomingHours)
+            : incomingHours;
+        updated.volunteerHours = newHours;
+      }
+
       if (newHours !== existing.volunteerHours) {
         changedFields.push({
           label: 'Dobrovolnické hodiny',
@@ -1171,7 +1374,44 @@ export function matchAndPrepareContactUpdates(
     }
 
     // 2. Ostatní neprázdné doplňující údaje z CSV
+    const distinctTargetGroups = new Set(
+      rows.map(r => (r.targetGroup || '').trim()).filter(Boolean)
+    );
+    const distinctConnections = new Set(
+      rows.map(r => (r.connectionName || '').trim()).filter(Boolean)
+    );
+
     for (const { key, label } of SUPPLEMENTARY_FIELD_META) {
+      // Pokud měl dobrovolník v CSV více různých odvětví / míst, nepřepisujeme je pouze posledním řádkem
+      if (key === 'targetGroup' && distinctTargetGroups.size > 1) {
+        if (!existing.targetGroup?.trim()) {
+          const sortedIncoming = Object.entries(incomingHoursBySector).sort((a, b) => b[1] - a[1]);
+          const primaryGroup =
+            sortedIncoming[0]?.[0] || Array.from(distinctTargetGroups)[0];
+          if (primaryGroup) {
+            updated.targetGroup = primaryGroup;
+            changedFields.push({
+              label,
+              before: '—',
+              after: primaryGroup,
+            });
+          }
+        }
+        continue;
+      }
+      if (key === 'connectionName' && distinctConnections.size > 1) {
+        if (!existing.connectionName?.trim()) {
+          const joined = Array.from(distinctConnections).join(', ');
+          updated.connectionName = joined;
+          changedFields.push({
+            label,
+            before: '—',
+            after: joined,
+          });
+        }
+        continue;
+      }
+
       let incomingVal = '';
       for (const r of rows) {
         const val = r[key];
@@ -1218,6 +1458,9 @@ export function matchAndPrepareContactUpdates(
       previousHours: existing.volunteerHours,
       incomingHours,
       newHours,
+      previousHoursBySector,
+      incomingHoursBySector,
+      newHoursBySector,
       changedFields,
     });
   }

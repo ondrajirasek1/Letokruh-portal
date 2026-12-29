@@ -1,5 +1,5 @@
 import { Contact, Organization, ContactRole, ContactStatus, OrganizationType } from './types';
-import { calculateAge } from './roleSchema';
+import { calculateAge, formatHoursBySector, normalizeHoursBySector, sumHoursBySector } from './roleSchema';
 import { INITIAL_CONTACTS, INITIAL_ORGANIZATIONS } from './mockData';
 import { db } from './firebase';
 import {
@@ -140,6 +140,17 @@ function mergeNonEmptyContact(existing: Contact, incoming: Contact): Contact {
     if (val === undefined || val === null) continue;
     if (typeof val === 'string' && val.trim() === '') continue;
     if (Array.isArray(val) && val.length === 0) continue;
+    if (key === 'volunteerHoursBySector' && typeof val === 'object') {
+      const combined = {
+        ...normalizeHoursBySector(existing.volunteerHoursBySector),
+        ...normalizeHoursBySector(val as Record<string, number>),
+      };
+      if (Object.keys(combined).length > 0) {
+        merged.volunteerHoursBySector = combined;
+        merged.volunteerHours = sumHoursBySector(combined);
+      }
+      continue;
+    }
     merged[key] = val;
   }
   merged.id = existing.id;
@@ -242,8 +253,7 @@ export const contactsService = {
           stripUndefined({
             ...fullContact,
             updatedAt: serverTimestamp(),
-          }),
-          { merge: true }
+          })
         );
         clearUnsynced([id]);
       } else {
@@ -329,8 +339,7 @@ export const contactsService = {
               stripUndefined({
                 ...contact,
                 updatedAt: serverTimestamp(),
-              }),
-              { merge: true }
+              })
             );
           }
           await batch.commit();
@@ -393,8 +402,7 @@ export const contactsService = {
               stripUndefined({
                 ...contact,
                 updatedAt: serverTimestamp(),
-              }),
-              { merge: true }
+              })
             );
           }
           await batch.commit();
@@ -675,6 +683,7 @@ export const contactsService = {
       'Cílová skupina',
       'Jiné činnosti – možnosti',
       'Dobrovolnické hodiny',
+      'Hodiny podle odvětví',
       'Stav komunikace',
       'Zdravotní posudek',
       'Trestní rejstřík',
@@ -720,6 +729,7 @@ export const contactsService = {
       `"${(c.targetGroup || '').replace(/"/g, '""')}"`,
       `"${(c.otherActivities || '').replace(/"/g, '""')}"`,
       c.volunteerHours !== undefined ? c.volunteerHours : '',
+      `"${formatHoursBySector(c.volunteerHoursBySector).replace(/"/g, '""')}"`,
       `"${(c.communicationStatus || '').replace(/"/g, '""')}"`,
       c.healthCertificateStatus || '',
       c.criminalRecordStatus || '',

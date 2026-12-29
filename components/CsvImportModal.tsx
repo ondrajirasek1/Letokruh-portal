@@ -2,13 +2,14 @@
 
 import React, { useState, useMemo, useEffect } from 'react';
 import { contactsService } from '@/lib/contactsService';
-import { CANONICAL_ROLES, CanonicalRole } from '@/lib/roleSchema';
+import { CANONICAL_ROLES, CanonicalRole, getSortedHoursBySector } from '@/lib/roleSchema';
 import { Contact, ContactStatus, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
 import {
   IMPORT_FIELD_OPTIONS,
   ImportFieldKey,
   HoursUpdateMode,
   MatchByStrategy,
+  SectorGroupField,
   autoMapHeaders,
   buildContactsFromCsv,
   detectCsvDelimiter,
@@ -61,6 +62,7 @@ export default function CsvImportModal({
   // Nastavení pro režim "Doplnit údaje k existujícím"
   const [hoursMode, setHoursMode] = useState<HoursUpdateMode>('add');
   const [matchBy, setMatchBy] = useState<MatchByStrategy>('auto');
+  const [sectorField, setSectorField] = useState<SectorGroupField>('targetGroup');
 
   const [fileError, setFileError] = useState<string | null>(null);
   const [importSummary, setImportSummary] = useState<string | null>(null);
@@ -109,8 +111,9 @@ export default function CsvImportModal({
     return matchAndPrepareContactUpdates(builtPreview.contacts, existingContacts, {
       hoursMode,
       matchBy,
+      sectorField,
     });
-  }, [importMode, builtPreview.contacts, existingContacts, hoursMode, matchBy]);
+  }, [importMode, builtPreview.contacts, existingContacts, hoursMode, matchBy, sectorField]);
 
   if (!isOpen) return null;
 
@@ -284,10 +287,11 @@ export default function CsvImportModal({
     let downloadName = 'letokruh_vzorovy_import.csv';
 
     if (importMode === 'update_existing') {
-      const headers = 'Jméno;Příjmení;Dobrovolnické hodiny;Propojení;Poznámka';
+      const headers = 'Jméno;Příjmení;Odvětví;Dobrovolnické hodiny;Propojení;Poznámka';
       const rows = [
-        'Jan;Novák;12,5;Paní Dvořáková;Hodiny za listopad',
-        'Marie;Svobodová;8;Domov pro seniory;Doprovody na procházky',
+        'Jan;Novák;senioři;8;Paní Dvořáková;Hodiny za listopad',
+        'Jan;Novák;děti;4,5;Školka Břevnov;Doprovod na kroužek',
+        'Marie;Svobodová;společník seniora;8;Domov pro seniory;Doprovody na procházky',
       ];
       sampleCsv = '\uFEFF' + [headers, ...rows].join('\r\n');
       downloadName = 'letokruh_vzor_hodiny.csv';
@@ -515,7 +519,7 @@ export default function CsvImportModal({
                     <Clock className="w-4 h-4 text-emerald-700" />
                     2. Nastavení doplnění hodin a údajů k existujícím kontaktům
                   </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div>
                       <label className="block font-semibold text-gray-700 mb-1">Jak zapsat dobrovolnické hodiny</label>
                       <select
@@ -524,7 +528,21 @@ export default function CsvImportModal({
                         className="w-full border border-emerald-300 rounded-lg px-2.5 py-2 bg-white text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
                       >
                         <option value="add">Přičíst k dosavadním hodinám (sečte i více řádků)</option>
-                        <option value="replace">Nahradit novým celkovým počtem z CSV</option>
+                        <option value="replace">Nahradit novým rozpisem z CSV</option>
+                      </select>
+                    </div>
+
+                    <div>
+                      <label className="block font-semibold text-gray-700 mb-1">Roztřídit hodiny podle sloupce (odvětví)</label>
+                      <select
+                        value={sectorField}
+                        onChange={e => setSectorField(e.target.value as SectorGroupField)}
+                        className="w-full border border-emerald-300 rounded-lg px-2.5 py-2 bg-white text-gray-900 font-semibold focus:outline-none focus:ring-2 focus:ring-emerald-500/30"
+                      >
+                        <option value="targetGroup">Odvětví / Cílová skupina (výchozí)</option>
+                        <option value="connectionName">Místo dobrovolničení / Organizace</option>
+                        <option value="otherActivities">Oblast / Hlavní činnost</option>
+                        <option value="volunteerDistrict">Lokalita dobrovolničení (MČ)</option>
                       </select>
                     </div>
 
@@ -718,10 +736,13 @@ export default function CsvImportModal({
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                           {matchPreview.updates.slice(0, 10).map(u => {
-                            const otherChanges = u.changedFields.filter(f => f.label !== 'Dobrovolnické hodiny');
+                            const otherChanges = u.changedFields.filter(
+                              f => f.label !== 'Dobrovolnické hodiny' && !f.label.startsWith('Hodiny – ')
+                            );
+                            const sectorEntries = getSortedHoursBySector(u.newHoursBySector);
                             return (
                               <tr key={u.existingContact.id} className="bg-white">
-                                <td className="py-2 px-2.5 font-semibold text-gray-900">
+                                <td className="py-2 px-2.5 font-semibold text-gray-900 align-top">
                                   <div>
                                     {u.existingContact.firstName} {u.existingContact.lastName}
                                   </div>
@@ -731,23 +752,46 @@ export default function CsvImportModal({
                                     </span>
                                   )}
                                 </td>
-                                <td className="py-2 px-2.5 text-gray-600 whitespace-nowrap">
+                                <td className="py-2 px-2.5 text-gray-600 whitespace-nowrap align-top">
                                   {matchByLabel[u.matchedBy]}
                                 </td>
-                                <td className="py-2 px-2.5 whitespace-nowrap">
+                                <td className="py-2 px-2.5 align-top">
                                   {u.incomingHours !== undefined ? (
-                                    <span className="inline-flex items-center gap-1 font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md">
-                                      <span className="text-gray-500 font-normal">
-                                        {u.previousHours !== undefined ? `${u.previousHours} h` : '0 h'}
-                                      </span>
-                                      <span>→</span>
-                                      <span>{u.newHours} h</span>
-                                      {hoursMode === 'add' && (
-                                        <span className="text-[10px] text-emerald-600 font-semibold">
-                                          (+{u.incomingHours})
+                                    <div className="space-y-1">
+                                      <span className="inline-flex items-center gap-1 font-bold text-emerald-800 bg-emerald-50 border border-emerald-200 px-2 py-0.5 rounded-md whitespace-nowrap">
+                                        <span className="text-gray-500 font-normal">
+                                          {u.previousHours !== undefined ? `${u.previousHours} h` : '0 h'}
                                         </span>
+                                        <span>→</span>
+                                        <span>{u.newHours} h</span>
+                                        {hoursMode === 'add' && (
+                                          <span className="text-[10px] text-emerald-600 font-semibold">
+                                            (+{u.incomingHours})
+                                          </span>
+                                        )}
+                                      </span>
+                                      {sectorEntries.length > 0 && (
+                                        <div className="flex flex-wrap gap-1 max-w-[260px]">
+                                          {sectorEntries.map(([sector, hrs]) => {
+                                            const added = u.incomingHoursBySector?.[sector];
+                                            return (
+                                              <span
+                                                key={sector}
+                                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-50 text-amber-900 border border-amber-200 text-[10px] font-semibold"
+                                              >
+                                                <span>{sector}:</span>
+                                                <span className="font-bold">{hrs} h</span>
+                                                {hoursMode === 'add' && added !== undefined && added > 0 && (
+                                                  <span className="text-emerald-700 font-normal">
+                                                    (+{added})
+                                                  </span>
+                                                )}
+                                              </span>
+                                            );
+                                          })}
+                                        </div>
                                       )}
-                                    </span>
+                                    </div>
                                   ) : (
                                     <span className="text-gray-400">beze změny</span>
                                   )}
