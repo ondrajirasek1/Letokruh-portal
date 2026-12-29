@@ -1,19 +1,53 @@
 import { ContactRole } from './types';
 
+export type RoleGroup = 'dobrovolnik' | 'prijimajici' | 'partneri' | 'kontakty';
+
+export interface RoleGroupMeta {
+  id: RoleGroup;
+  label: string;
+  description: string;
+}
+
+export const ROLE_GROUPS: RoleGroupMeta[] = [
+  {
+    id: 'dobrovolnik',
+    label: 'Dobrovolník',
+    description: 'Zájemci, aktivní a neaktivní dobrovolníci',
+  },
+  {
+    id: 'prijimajici',
+    label: 'Přijímající',
+    description: 'Osoby přijímající a přijímající organizace',
+  },
+  {
+    id: 'partneri',
+    label: 'Partneři',
+    description: 'Dárci a spolupracující organizace',
+  },
+  {
+    id: 'kontakty',
+    label: 'Kontakty',
+    description: 'Média, státní správa, neziskovky a ostatní',
+  },
+];
+
 export type CanonicalRole =
   | 'zajemce'
   | 'aktivni_dobrovolnik'
   | 'neaktivni_dobrovolnik'
   | 'prijimajici_osoba'
   | 'organizace'
-  | 'media'
   | 'darce'
   | 'partner'
+  | 'media'
+  | 'statni_sprava'
+  | 'neziskovky'
   | 'ostatni'
   | 'pratele_letokruhu';
 
 export interface RoleMeta {
   id: CanonicalRole;
+  group: RoleGroup;
   label: string;
   shortLabel: string;
   color: string;
@@ -22,8 +56,10 @@ export interface RoleMeta {
 }
 
 export const CANONICAL_ROLES: RoleMeta[] = [
+  // DOBROVOLNÍK
   {
     id: 'zajemce',
+    group: 'dobrovolnik',
     label: 'Zájemce o dobrovolnictví',
     shortLabel: 'Zájemci',
     color: 'amber',
@@ -32,47 +68,46 @@ export const CANONICAL_ROLES: RoleMeta[] = [
   },
   {
     id: 'aktivni_dobrovolnik',
+    group: 'dobrovolnik',
     label: 'Aktivní dobrovolník',
-    shortLabel: 'Aktivní dobrovolníci',
+    shortLabel: 'Aktivní',
     color: 'emerald',
     badgeClass: 'bg-emerald-100 text-emerald-900 border-emerald-300',
     description: 'Proškolení dobrovolníci s platnou smlouvou zapojení v programu'
   },
   {
     id: 'neaktivni_dobrovolnik',
+    group: 'dobrovolnik',
     label: 'Neaktivní dobrovolník',
-    shortLabel: 'Neaktivní dobrovolníci',
+    shortLabel: 'Neaktivní',
     color: 'gray',
     badgeClass: 'bg-gray-100 text-gray-800 border-gray-300',
     description: 'Dříve aktivní dobrovolníci s pozastavenou či ukončenou činností'
   },
+  // PŘIJÍMAJÍCÍ
   {
     id: 'prijimajici_osoba',
+    group: 'prijimajici',
     label: 'Osoba přijímající',
-    shortLabel: 'Přijímající (klienti)',
+    shortLabel: 'Fyz. osoba',
     color: 'teal',
     badgeClass: 'bg-teal-100 text-teal-900 border-teal-300',
     description: 'Senioři, klienti a osoby čekající na dobrovolníka nebo spárované'
   },
   {
     id: 'organizace',
-    label: 'Organizace',
+    group: 'prijimajici',
+    label: 'Přijímající organizace',
     shortLabel: 'Organizace',
     color: 'blue',
     badgeClass: 'bg-blue-100 text-blue-900 border-blue-300',
-    description: 'Domovy pro seniory, spolky, školy a instituce'
+    description: 'Domovy pro seniory, spolky, školy a instituce přijímající dobrovolníky'
   },
-  {
-    id: 'media',
-    label: 'Média',
-    shortLabel: 'Média / Novináři',
-    color: 'purple',
-    badgeClass: 'bg-purple-100 text-purple-900 border-purple-300',
-    description: 'Novináři, redakce, PR kontakty a mediální partneři'
-  },
+  // PARTNEŘI
   {
     id: 'darce',
-    label: 'Dárci / podporovatelé',
+    group: 'partneri',
+    label: 'Dárci',
     shortLabel: 'Dárci',
     color: 'rose',
     badgeClass: 'bg-rose-100 text-rose-900 border-rose-300',
@@ -80,27 +115,49 @@ export const CANONICAL_ROLES: RoleMeta[] = [
   },
   {
     id: 'partner',
-    label: 'Partneři',
-    shortLabel: 'Partneři',
+    group: 'partneri',
+    label: 'Spolupracující organizace',
+    shortLabel: 'Spolupracující org.',
     color: 'indigo',
     badgeClass: 'bg-indigo-100 text-indigo-900 border-indigo-300',
-    description: 'Partnerské neziskovky, komunitní centra a spolupracující subjekty'
+    description: 'Spolupracující subjekty, komunitní centra a partneři'
+  },
+  // KONTAKTY
+  {
+    id: 'media',
+    group: 'kontakty',
+    label: 'Média',
+    shortLabel: 'Média',
+    color: 'purple',
+    badgeClass: 'bg-purple-100 text-purple-900 border-purple-300',
+    description: 'Novináři, redakce, PR kontakty a mediální partneři'
+  },
+  {
+    id: 'statni_sprava',
+    group: 'kontakty',
+    label: 'Státní správa',
+    shortLabel: 'Státní správa',
+    color: 'sky',
+    badgeClass: 'bg-sky-100 text-sky-900 border-sky-300',
+    description: 'Úřady, magistrát, městské části a instituce veřejné správy'
+  },
+  {
+    id: 'neziskovky',
+    group: 'kontakty',
+    label: 'Neziskovky',
+    shortLabel: 'Neziskovky',
+    color: 'cyan',
+    badgeClass: 'bg-cyan-100 text-cyan-900 border-cyan-300',
+    description: 'Spolupracující neziskové organizace, spolky, nadace a komunitní projekty'
   },
   {
     id: 'ostatni',
+    group: 'kontakty',
     label: 'Ostatní',
     shortLabel: 'Ostatní',
     color: 'slate',
     badgeClass: 'bg-slate-100 text-slate-800 border-slate-300',
-    description: 'Státní správa, úřady, magistrát, dodavatelé a další kontakty'
-  },
-  {
-    id: 'pratele_letokruhu',
-    label: 'Přátelé Letokruhu (akce)',
-    shortLabel: 'Přátelé Letokruhu',
-    color: 'orange',
-    badgeClass: 'bg-orange-100 text-orange-900 border-orange-300',
-    description: 'Účastníci akcí Letokruhu, sympatizanti a fanoušci'
+    description: 'FR+marketing, Erasmus, dodavatelé a další kontakty'
   }
 ];
 
@@ -122,11 +179,13 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
     type: 'text',
     roles: {
       zajemce: true,
-      aktivni_dobrovolnik: true,
+      aktivni_dobrovolnik: false,
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -144,7 +203,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -162,7 +223,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -180,7 +243,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -198,7 +263,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: false,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -216,7 +283,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -235,7 +304,29 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
+      pratele_letokruhu: false,
+    }
+  },
+  {
+    key: 'ageCategory',
+    label: 'Věková kategorie (SEDO/JUDO)',
+    isOnlineProfile: false,
+    type: 'select',
+    roles: {
+      zajemce: false,
+      aktivni_dobrovolnik: true,
+      neaktivni_dobrovolnik: true,
+      prijimajici_osoba: false,
+      organizace: false,
+      neziskovky: false,
+      media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -253,7 +344,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -271,7 +364,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -289,7 +384,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -307,7 +404,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -325,7 +424,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -343,7 +444,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -361,7 +464,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -379,7 +484,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: false,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -397,7 +504,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -415,7 +524,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -433,7 +544,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -451,7 +564,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -469,7 +584,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -487,10 +604,12 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: true,
       organizace: true,
-      media: true,
-      darce: true,
-      partner: true,
-      ostatni: true,
+      neziskovky: false,
+      media: false,
+      statni_sprava: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
       pratele_letokruhu: false,
     }
   },
@@ -505,7 +624,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -523,7 +644,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
-      media: true,
+      neziskovky: true,
+      media: false,
+      statni_sprava: false,
       darce: true,
       partner: true,
       ostatni: true,
@@ -541,7 +664,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -559,7 +684,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -577,7 +704,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -595,7 +724,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
-      media: true,
+      neziskovky: true,
+      media: false,
+      statni_sprava: false,
       darce: true,
       partner: true,
       ostatni: true,
@@ -613,7 +744,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
-      media: true,
+      neziskovky: true,
+      media: false,
+      statni_sprava: false,
       darce: true,
       partner: true,
       ostatni: true,
@@ -631,7 +764,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -649,7 +784,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -667,7 +804,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -685,7 +824,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -704,7 +845,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -722,7 +865,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -740,7 +885,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -758,7 +905,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -776,7 +925,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -794,7 +945,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -812,7 +965,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -830,7 +985,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -848,7 +1005,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -866,7 +1025,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -875,16 +1036,18 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
   },
   {
     key: 'volunteerDistrict',
-    label: 'Místo dobrovolničení (MČ Praha)',
+    label: 'Lokalita dobrovolničení (MČ Praha)',
     isOnlineProfile: false,
     type: 'text',
     roles: {
-      zajemce: false,
+      zajemce: true,
       aktivni_dobrovolnik: true,
       neaktivni_dobrovolnik: true,
-      prijimajici_osoba: false,
-      organizace: false,
+      prijimajici_osoba: true,
+      organizace: true,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -893,25 +1056,27 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
   },
   {
     key: 'connectionName',
-    label: 'Propojení – jméno',
+    label: 'Místo dobrovolničení (přijímající org. / klient)',
     isOnlineProfile: false,
     type: 'text',
     roles: {
-      zajemce: false,
+      zajemce: true,
       aktivni_dobrovolnik: true,
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
-      media: true,
-      darce: true,
-      partner: true,
-      ostatni: true,
+      neziskovky: false,
+      media: false,
+      statni_sprava: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
       pratele_letokruhu: false,
     }
   },
   {
     key: 'startDate',
-    label: 'Začátek',
+    label: 'Začátek propojení',
     isOnlineProfile: false,
     type: 'date',
     roles: {
@@ -920,7 +1085,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -929,7 +1096,7 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
   },
   {
     key: 'endDate',
-    label: 'Konec',
+    label: 'Konec propojení',
     isOnlineProfile: false,
     type: 'date',
     roles: {
@@ -938,10 +1105,52 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
+      pratele_letokruhu: false,
+    }
+  },
+  {
+    key: 'connectionHistory',
+    label: 'Historie předešlých propojení',
+    isOnlineProfile: false,
+    type: 'textarea',
+    roles: {
+      zajemce: false,
+      aktivni_dobrovolnik: true,
+      neaktivni_dobrovolnik: true,
+      prijimajici_osoba: true,
+      organizace: true,
+      neziskovky: true,
+      media: false,
+      statni_sprava: false,
+      darce: false,
+      partner: false,
+      ostatni: true,
+      pratele_letokruhu: false,
+    }
+  },
+  {
+    key: 'targetGroup',
+    label: 'Cílová skupina',
+    isOnlineProfile: false,
+    type: 'select',
+    roles: {
+      zajemce: false,
+      aktivni_dobrovolnik: true,
+      neaktivni_dobrovolnik: true,
+      prijimajici_osoba: false,
+      organizace: false,
+      neziskovky: false,
+      media: false,
+      statni_sprava: false,
+      darce: false,
+      partner: false,
+      ostatni: false,
       pratele_letokruhu: false,
     }
   },
@@ -956,7 +1165,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -974,7 +1185,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -983,7 +1196,7 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
   },
   {
     key: 'otherActivities',
-    label: 'Jiné činnosti',
+    label: 'Jiné činnosti – možnosti',
     isOnlineProfile: false,
     type: 'text',
     roles: {
@@ -992,7 +1205,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -1007,10 +1222,12 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
     roles: {
       zajemce: false,
       aktivni_dobrovolnik: true,
-      neaktivni_dobrovolnik: false,
+      neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -1028,7 +1245,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -1046,7 +1265,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: true,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -1064,7 +1285,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: false,
       partner: false,
       ostatni: false,
@@ -1082,9 +1305,11 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: false,
       prijimajici_osoba: false,
       organizace: false,
+      neziskovky: false,
       media: false,
+      statni_sprava: false,
       darce: true,
-      partner: false,
+      partner: true,
       ostatni: false,
       pratele_letokruhu: false,
     }
@@ -1100,7 +1325,9 @@ export const UNIFIED_FIELDS: FieldDefinition[] = [
       neaktivni_dobrovolnik: true,
       prijimajici_osoba: true,
       organizace: true,
+      neziskovky: true,
       media: true,
+      statni_sprava: true,
       darce: true,
       partner: true,
       ostatni: true,
@@ -1117,7 +1344,9 @@ export function normalizeCanonicalRole(role: ContactRole): CanonicalRole {
     case 'neaktivni_dobrovolnik':
     case 'prijimajici_osoba':
     case 'organizace':
+    case 'neziskovky':
     case 'media':
+    case 'statni_sprava':
     case 'darce':
     case 'partner':
     case 'ostatni':
@@ -1129,8 +1358,6 @@ export function normalizeCanonicalRole(role: ContactRole): CanonicalRole {
       return 'organizace';
     case 'novinar':
       return 'media';
-    case 'statni_sprava':
-      return 'ostatni';
     case 'fanousek':
       return 'pratele_letokruhu';
     default:
@@ -1201,32 +1428,24 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
   switch (role) {
     case 'aktivni_dobrovolnik':
       return [
-        { key: 'sequenceNumber', label: 'Číslo' },
-        { key: 'mb', label: 'Pobočka' },
-        { key: 'fullName', label: 'Jméno dobrovolníka' },
-        { key: 'age', label: 'Věk' },
-        { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
-        { key: 'volunteerDistrict', label: 'MČ Praha' },
-        { key: 'connectionName', label: 'Propojení (Klient)' },
+        { key: 'sequenceNumber', label: 'Poř. č.' },
+        { key: 'fullName', label: 'Jméno a příjmení' },
+        { key: 'ageCategory', label: 'SEDO/JUDO' },
+        { key: 'connectionName', label: 'Místo dobrovolničení' },
+        { key: 'targetGroup', label: 'Cílová skupina' },
         { key: 'introTrainingStatus', label: 'Školení' },
-        { key: 'contractDate', label: 'Smlouva' },
         { key: 'volunteerHours', label: 'Hodiny' },
-        { key: 'coordinatorName', label: 'Zpracoval' },
       ];
 
     case 'neaktivni_dobrovolnik':
       return [
-        { key: 'sequenceNumber', label: 'Číslo' },
-        { key: 'mb', label: 'Pobočka' },
-        { key: 'fullName', label: 'Jméno dobrovolníka' },
-        { key: 'age', label: 'Věk' },
-        { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
-        { key: 'volunteerDistrict', label: 'MČ Praha' },
-        { key: 'endDate', label: 'Konec činnosti' },
-        { key: 'coordinatorNote', label: 'Důvod / Poznámka' },
-        { key: 'coordinatorName', label: 'Zpracoval' },
+        { key: 'sequenceNumber', label: 'Poř. č.' },
+        { key: 'fullName', label: 'Jméno a příjmení' },
+        { key: 'ageCategory', label: 'SEDO/JUDO' },
+        { key: 'connectionName', label: 'Místo dobrovolničení' },
+        { key: 'volunteerDistrict', label: 'Lokalita (MČ)' },
+        { key: 'endDate', label: 'Konec propojení' },
+        { key: 'volunteerHours', label: 'Hodiny' },
       ];
 
     case 'zajemce':
@@ -1235,14 +1454,9 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
         { key: 'fullName', label: 'Zájemce' },
         { key: 'age', label: 'Věk' },
         { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
-        { key: 'city', label: 'Lokalita' },
-        { key: 'motivationVolunteering', label: 'Motivace' },
-        { key: 'availabilitySchedule', label: 'Časové možnosti' },
+        { key: 'volunteerDistrict', label: 'Lokalita (MČ)' },
         { key: 'communicationStatus', label: 'Stav komunikace' },
         { key: 'healthCertificateStatus', label: 'Zdrav. posudek' },
-        { key: 'criminalRecordStatus', label: 'Rejstřík' },
-        { key: 'coordinatorName', label: 'Zpracoval' },
       ];
 
     case 'prijimajici_osoba':
@@ -1251,44 +1465,41 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
         { key: 'fullName', label: 'Jméno klienta' },
         { key: 'age', label: 'Věk' },
         { key: 'phone', label: 'Telefon' },
-        { key: 'city', label: 'Město / MČ' },
-        { key: 'reasonNeedsVolunteer', label: 'Důvod poptávky' },
-        { key: 'connectionName', label: 'Spárovaný dobrovolník' },
-        { key: 'clientInterviewStatus', label: 'Vstupní rozhovor' },
-        { key: 'contractDate', label: 'Smlouva' },
-        { key: 'coordinatorName', label: 'Zpracoval' },
+        { key: 'volunteerDistrict', label: 'Lokalita (MČ)' },
+        { key: 'connectionName', label: 'Propojení' },
+        { key: 'status', label: 'Stav' },
       ];
 
     case 'organizace':
+    case 'neziskovky':
     case 'partner':
     case 'media':
+    case 'statni_sprava':
       return [
-        { key: 'orgName', label: 'Název organizace / firmy' },
+        { key: 'orgName', label: 'Název organizace' },
         { key: 'fullName', label: 'Kontaktní osoba' },
         { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
+        { key: 'email', label: 'E-mail' },
         { key: 'city', label: 'Sídlo' },
-        { key: 'website', label: 'Web' },
-        { key: 'contractDate', label: 'Smlouva / Partnerství' },
-        { key: 'coordinatorName', label: 'Koordinátor' },
+        { key: 'contractDate', label: 'Smlouva' },
+        { key: 'status', label: 'Stav' },
       ];
 
     case 'darce':
       return [
         { key: 'fullName', label: 'Jméno / Název dárce' },
         { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
+        { key: 'email', label: 'E-mail' },
         { key: 'city', label: 'Město' },
+        { key: 'donorThankYouStatus', label: 'Poděkování / Potvrzení' },
         { key: 'newsletter', label: 'Newsletter' },
-        { key: 'notes', label: 'Poznámka k daru' },
-        { key: 'coordinatorName', label: 'Zpracoval' },
       ];
 
     case 'pratele_letokruhu':
       return [
         { key: 'fullName', label: 'Jméno' },
         { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
+        { key: 'email', label: 'E-mail' },
         { key: 'actionsEvents', label: 'Akce' },
         { key: 'dobroklubMemberInterest', label: 'Dobroklub' },
         { key: 'newsletter', label: 'Newsletter' },
@@ -1297,15 +1508,13 @@ export function getTableColumnsForRole(role: CanonicalRole | 'all'): { key: stri
     case 'ostatni':
     default:
       return [
-        { key: 'mb', label: 'Pobočka' },
         { key: 'fullName', label: 'Jméno a příjmení' },
         { key: 'roles', label: 'Role' },
-        { key: 'orgName', label: 'Organizace' },
-        { key: 'city', label: 'Lokalita' },
-        { key: 'phone', label: 'Telefon' },
-        { key: 'email', label: 'Email' },
+        { key: 'connectionName', label: 'Propojení / Místo' },
+        { key: 'volunteerDistrict', label: 'Lokalita (MČ)' },
+        { key: 'targetGroup', label: 'Cílová skupina' },
+        { key: 'introTrainingStatus', label: 'Školení' },
         { key: 'status', label: 'Stav' },
-        { key: 'coordinatorName', label: 'Koordinátor' },
       ];
   }
 }

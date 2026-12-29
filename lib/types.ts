@@ -4,16 +4,17 @@ export type ContactRole =
   | 'neaktivni_dobrovolnik'
   | 'prijimajici_osoba'
   | 'organizace'
+  | 'neziskovky'
   | 'media'
   | 'darce'
   | 'partner'
+  | 'statni_sprava'
   | 'ostatni'
   | 'pratele_letokruhu'
   // Starší zpětná kompatibilita
   | 'dobrovolnik'
   | 'organizace_kontakt'
   | 'novinar'
-  | 'statni_sprava'
   | 'fanousek';
 
 export type ContactStatus =
@@ -52,6 +53,7 @@ export interface Contact {
   phone: string;
   birthDate?: string; // YYYY-MM-DD
   age?: number;
+  ageCategory?: string; // Věková kategorie (SEDO / JUDO)
   password?: string; // Heslo pro přístup k osobnímu profilu
   authUid?: string; // UID z Firebase Auth
   
@@ -113,13 +115,15 @@ export interface Contact {
   verificationCall?: string; // Ověřovací telefonát
   supervision?: string; // Supervize
   contractDate?: string; // Podpis smlouvy - datum
-  volunteerDistrict?: string; // Místo dobrovolničení - MČ Praha
-  connectionName?: string; // Propojení - jméno
-  startDate?: string; // Začátek
-  endDate?: string; // Konec
+  volunteerDistrict?: string; // Lokalita dobrovolničení - MČ Praha
+  connectionName?: string; // Místo dobrovolničení (přijímající organizace / klient)
+  connectionHistory?: string; // Historie předešlých propojení
+  startDate?: string; // Začátek propojení
+  endDate?: string; // Konec propojení
+  targetGroup?: string; // Cílová skupina (senioři / děti / společník seniora / interní pro Letokruh / ostatní)
   predefinedArea?: string; // Oblast - výběr z předdefinovaných kategorií
   mainVolunteerActivity?: string; // Hlavní činnost / oblast dobrovolnictví
-  otherActivities?: string; // Jiné činnosti - možnosti
+  otherActivities?: string; // Jiné činnosti - možnosti (sloučená poznámka)
   volunteerHours?: number; // Dobrovolnické hodiny
   grantNotes?: string; // Dotace další kolonky - doplní si Ilonka
   clientInterviewStatus?: string; // Vstupní rozhovor s osobou přijímající
@@ -223,22 +227,23 @@ export interface EventRecord {
 }
 
 export const ROLE_LABELS: Record<ContactRole, { label: string; color: string }> = {
-  // 10 kanonických rolí Letokruhu
+  // 11 aktivních kanonických rolí Letokruhu (rozdělených do 4 hlavních skupin)
   zajemce: { label: 'Zájemce o dobrovolnictví', color: 'bg-amber-100 text-amber-900 border-amber-300' },
   aktivni_dobrovolnik: { label: 'Aktivní dobrovolník', color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
   neaktivni_dobrovolnik: { label: 'Neaktivní dobrovolník', color: 'bg-gray-100 text-gray-800 border-gray-300' },
   prijimajici_osoba: { label: 'Osoba přijímající', color: 'bg-teal-100 text-teal-900 border-teal-300' },
-  organizace: { label: 'Organizace', color: 'bg-blue-100 text-blue-900 border-blue-300' },
+  organizace: { label: 'Přijímající organizace', color: 'bg-blue-100 text-blue-900 border-blue-300' },
+  darce: { label: 'Dárci', color: 'bg-rose-100 text-rose-900 border-rose-300' },
+  partner: { label: 'Spolupracující organizace', color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
   media: { label: 'Média', color: 'bg-purple-100 text-purple-900 border-purple-300' },
-  darce: { label: 'Dárce / Podporovatel', color: 'bg-rose-100 text-rose-900 border-rose-300' },
-  partner: { label: 'Partner', color: 'bg-indigo-100 text-indigo-900 border-indigo-300' },
+  statni_sprava: { label: 'Státní správa', color: 'bg-sky-100 text-sky-900 border-sky-300' },
+  neziskovky: { label: 'Neziskovky', color: 'bg-cyan-100 text-cyan-900 border-cyan-300' },
   ostatni: { label: 'Ostatní', color: 'bg-slate-100 text-slate-800 border-slate-300' },
+  // Zpětná kompatibilita (včetně zrušené role Přátelé Letokruhu)
   pratele_letokruhu: { label: 'Přítel Letokruhu (akce)', color: 'bg-orange-100 text-orange-900 border-orange-300' },
-  // Zpětná kompatibilita
   dobrovolnik: { label: 'Dobrovolník', color: 'bg-emerald-100 text-emerald-900 border-emerald-300' },
-  organizace_kontakt: { label: 'Organizace', color: 'bg-blue-100 text-blue-900 border-blue-300' },
+  organizace_kontakt: { label: 'Přijímající organizace', color: 'bg-blue-100 text-blue-900 border-blue-300' },
   novinar: { label: 'Média', color: 'bg-purple-100 text-purple-900 border-purple-300' },
-  statni_sprava: { label: 'Státní správa / Ostatní', color: 'bg-slate-100 text-slate-800 border-slate-300' },
   fanousek: { label: 'Přítel Letokruhu', color: 'bg-orange-100 text-orange-900 border-orange-300' },
 };
 

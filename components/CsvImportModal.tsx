@@ -180,6 +180,16 @@ export default function CsvImportModal({
           setSelectedRole('aktivni_dobrovolnik');
         } else if (lowerName.includes('zajem') || lowerName.includes('zájem')) {
           setSelectedRole('zajemce');
+        } else if (lowerName.includes('nezisk')) {
+          setSelectedRole('neziskovky');
+        } else if (lowerName.includes('statni') || lowerName.includes('státní') || lowerName.includes('urad') || lowerName.includes('úřad')) {
+          setSelectedRole('statni_sprava');
+        } else if (lowerName.includes('spoluprac') || lowerName.includes('partner')) {
+          setSelectedRole('partner');
+        } else if (lowerName.includes('darc') || lowerName.includes('dárc')) {
+          setSelectedRole('darce');
+        } else if (lowerName.includes('media') || lowerName.includes('média') || lowerName.includes('novin')) {
+          setSelectedRole('media');
         } else if (lowerName.includes('senior') || lowerName.includes('klient') || lowerName.includes('prijimaj')) {
           setSelectedRole('prijimajici_osoba');
         } else if (Object.values(detectedMap).includes('role')) {
@@ -637,28 +647,32 @@ export default function CsvImportModal({
                       <table className="w-full text-left border-collapse text-[11px]">
                         <thead className="bg-[#faf6f2] text-[#43382d] font-bold border-b border-gray-200">
                           <tr>
+                            <th className="py-2 px-2.5">Poř. č.</th>
                             <th className="py-2 px-2.5">Jméno</th>
                             <th className="py-2 px-2.5">Příjmení</th>
-                            <th className="py-2 px-2.5">Pobočka</th>
+                            <th className="py-2 px-2.5">SEDO/JUDO</th>
+                            <th className="py-2 px-2.5">Místo / Propojení</th>
+                            <th className="py-2 px-2.5">Lokalita (MČ)</th>
+                            <th className="py-2 px-2.5">Cílová skup.</th>
                             <th className="py-2 px-2.5">E-mail</th>
                             <th className="py-2 px-2.5">Telefon</th>
                             <th className="py-2 px-2.5">Role</th>
-                            <th className="py-2 px-2.5">Stav</th>
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-gray-100">
                           {builtPreview.contacts.slice(0, 5).map(c => (
                             <tr key={c.id} className="bg-white">
+                              <td className="py-2 px-2.5 font-mono text-gray-600">{c.sequenceNumber || '—'}</td>
                               <td className="py-2 px-2.5 font-semibold text-gray-900">{c.firstName || '—'}</td>
                               <td className="py-2 px-2.5 font-semibold text-gray-900">{c.lastName || '—'}</td>
-                              <td className="py-2 px-2.5 text-gray-700">{c.mb || '—'}</td>
+                              <td className="py-2 px-2.5 font-bold text-indigo-700">{c.ageCategory || '—'}</td>
+                              <td className="py-2 px-2.5 text-gray-700">{c.connectionName || '—'}</td>
+                              <td className="py-2 px-2.5 text-gray-700">{c.volunteerDistrict || c.district || '—'}</td>
+                              <td className="py-2 px-2.5 text-gray-700">{c.targetGroup || '—'}</td>
                               <td className="py-2 px-2.5 text-gray-700">{c.email || '—'}</td>
                               <td className="py-2 px-2.5 text-gray-700 whitespace-nowrap">{c.phone || '—'}</td>
-                              <td className="py-2 px-2.5">
-                                {c.roles.map(r => ROLE_LABELS[r]?.label || r).join(', ')}
-                              </td>
                               <td className="py-2 px-2.5 whitespace-nowrap">
-                                {STATUS_LABELS[c.status]?.label || c.status}
+                                {c.roles.map(r => ROLE_LABELS[r]?.label || r).join(', ')}
                               </td>
                             </tr>
                           ))}

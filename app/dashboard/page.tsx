@@ -8,7 +8,14 @@ import OrganizationModal from '@/components/OrganizationModal';
 import CsvImportModal from '@/components/CsvImportModal';
 import { contactsService } from '@/lib/contactsService';
 import { Contact, Organization, ContactRole, ROLE_LABELS, STATUS_LABELS } from '@/lib/types';
-import { CANONICAL_ROLES, CanonicalRole, calculateAge, getTableColumnsForRole } from '@/lib/roleSchema';
+import {
+  CANONICAL_ROLES,
+  ROLE_GROUPS,
+  RoleGroup,
+  CanonicalRole,
+  calculateAge,
+  getTableColumnsForRole,
+} from '@/lib/roleSchema';
 import {
   Users,
   UserPlus,
@@ -40,10 +47,12 @@ export default function DashboardPage() {
 
   // Filtry
   const [searchQuery, setSearchQuery] = useState('');
+  const [selectedGroup, setSelectedGroup] = useState<RoleGroup | 'all'>('all');
   const [selectedRole, setSelectedRole] = useState<string>('all');
   const [selectedStatus, setSelectedStatus] = useState<string>('all');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('all');
   const [selectedBranch, setSelectedBranch] = useState<string>('all');
+  const [selectedAgeCategory, setSelectedAgeCategory] = useState<string>('all');
   const [onlyUntrained, setOnlyUntrained] = useState(false);
 
   // Modální okna
@@ -97,13 +106,22 @@ export default function DashboardPage() {
     if (roleId === 'media') {
       return roles.includes('media') || roles.includes('novinar');
     }
+    if (roleId === 'statni_sprava') {
+      return roles.includes('statni_sprava');
+    }
     if (roleId === 'ostatni') {
-      return roles.includes('ostatni') || roles.includes('statni_sprava');
+      return roles.includes('ostatni');
     }
     if (roleId === 'pratele_letokruhu') {
       return roles.includes('pratele_letokruhu') || roles.includes('fanousek');
     }
     return false;
+  };
+
+  const contactMatchesGroup = (c: Contact, groupId: RoleGroup | 'all'): boolean => {
+    if (groupId === 'all') return true;
+    const groupRoles = CANONICAL_ROLES.filter(r => r.group === groupId);
+    return groupRoles.some(r => contactMatchesRole(c, r.id));
   };
 
   // Metriky pro přehled
@@ -131,7 +149,8 @@ export default function DashboardPage() {
   const districts = useMemo(() => {
     const set = new Set<string>();
     contacts.forEach(c => {
-      if (c.district) set.add(c.district.trim());
+      if (c.volunteerDistrict?.trim()) set.add(c.volunteerDistrict.trim());
+      if (c.district?.trim()) set.add(c.district.trim());
     });
     return Array.from(set).sort();
   }, [contacts]);
@@ -143,22 +162,39 @@ export default function DashboardPage() {
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase().trim();
         const fullName = `${c.firstName} ${c.lastName}`.toLowerCase();
-        const matchName = fullName.includes(q);
-        const matchEmail = (c.email || '').toLowerCase().includes(q);
-        const matchPhone = (c.phone || '').toLowerCase().includes(q);
-        const matchCity = (c.city || '').toLowerCase().includes(q);
-        const matchDistrict = (c.district || '').toLowerCase().includes(q);
-        const matchOrg = (c.organizationName || '').toLowerCase().includes(q);
-        const matchNotes = (c.notes || '').toLowerCase().includes(q);
+        const haystack = [
+          fullName,
+          c.email,
+          c.phone,
+          c.city,
+          c.district,
+          c.volunteerDistrict,
+          c.organizationName,
+          c.orgName,
+          c.connectionName,
+          c.targetGroup,
+          c.ageCategory,
+          c.sequenceNumber,
+          c.otherActivities,
+          c.notes,
+          c.coordinatorNote,
+        ]
+          .filter(Boolean)
+          .join(' ')
+          .toLowerCase();
 
-        if (!matchName && !matchEmail && !matchPhone && !matchCity && !matchDistrict && !matchOrg && !matchNotes) {
+        if (!haystack.includes(q)) {
           return false;
         }
       }
 
-      // Role filtr
+      // Filtr hlavní skupiny + konkrétní podkategorie role
       if (selectedRole !== 'all') {
         if (!contactMatchesRole(c, selectedRole)) {
+          return false;
+        }
+      } else if (selectedGroup !== 'all') {
+        if (!contactMatchesGroup(c, selectedGroup)) {
           return false;
         }
       }
@@ -172,7 +208,7 @@ export default function DashboardPage() {
 
       // Lokalita filtr
       if (selectedDistrict !== 'all') {
-        if (c.district !== selectedDistrict) {
+        if (c.volunteerDistrict !== selectedDistrict && c.district !== selectedDistrict) {
           return false;
         }
       }
@@ -187,16 +223,40 @@ export default function DashboardPage() {
         }
       }
 
+      // Věková kategorie filtr (SEDO / JUDO)
+      if (selectedAgeCategory !== 'all') {
+        const cat = (c.ageCategory || '').toUpperCase();
+        const hasTag = (c.tags || []).some(t => t.toUpperCase() === selectedAgeCategory);
+        if (cat !== selectedAgeCategory && !hasTag) return false;
+      }
+
       // Jen neproškolení dobrovolníci
       if (onlyUntrained) {
-        if (!c.roles?.includes('dobrovolnik') || c.training?.completed) {
+        const isVol =
+          contactMatchesRole(c, 'aktivni_dobrovolnik') ||
+          contactMatchesRole(c, 'zajemce') ||
+          c.roles?.includes('dobrovolnik');
+        const isTrained =
+          Boolean(c.training?.completed) ||
+          Boolean(c.introTrainingStatus?.toLowerCase().includes('ano'));
+        if (!isVol || isTrained) {
           return false;
         }
       }
 
       return true;
     });
-  }, [contacts, searchQuery, selectedRole, selectedStatus, selectedDistrict, selectedBranch, onlyUntrained]);
+  }, [
+    contacts,
+    searchQuery,
+    selectedGroup,
+    selectedRole,
+    selectedStatus,
+    selectedDistrict,
+    selectedBranch,
+    selectedAgeCategory,
+    onlyUntrained,
+  ]);
 
   // Uložení kontaktu
   const handleSaveContact = async (contactData: any) => {
@@ -320,7 +380,7 @@ export default function DashboardPage() {
 
           <div className="bg-white p-4 rounded-2xl border border-[#eaddd3] shadow-xs">
             <div className="flex items-center justify-between text-gray-500 mb-1">
-              <span className="text-xs font-semibold">Organizace a partneři</span>
+              <span className="text-xs font-semibold">Přijímající organizace</span>
               <Building2 className="w-4 h-4 text-blue-600" />
             </div>
             <div className="text-2xl font-black text-[#43382d]">{metrics.totalOrgs}</div>
@@ -419,11 +479,10 @@ export default function DashboardPage() {
 
               {syncMessage && (
                 <div
-                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${
-                    syncMessage.type === 'ok'
+                  className={`px-3.5 py-2.5 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 border ${syncMessage.type === 'ok'
                       ? 'bg-emerald-50 text-emerald-900 border-emerald-200'
                       : 'bg-red-50 text-red-800 border-red-200'
-                  }`}
+                    }`}
                 >
                   <span>{syncMessage.text}</span>
                   <button
@@ -436,43 +495,88 @@ export default function DashboardPage() {
                 </div>
               )}
 
-              {/* Rychlé přepínače podle 10 rolí Letokruhu */}
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-                <button
-                  onClick={() => setSelectedRole('all')}
-                  className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${
-                    selectedRole === 'all'
-                      ? 'bg-[#43382d] text-white shadow-xs'
-                      : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-                  }`}
-                >
-                  Všechny role ({contacts.length})
-                </button>
-                {CANONICAL_ROLES.map(role => {
-                  const count = contacts.filter(c => contactMatchesRole(c, role.id)).length;
-                  const isSelected = selectedRole === role.id;
-                  return (
-                    <button
-                      key={role.id}
-                      onClick={() => setSelectedRole(role.id)}
-                      className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap flex items-center gap-1.5 ${
-                        isSelected
-                          ? 'bg-[#cb2f1d] text-white shadow-xs'
-                          : 'bg-gray-50 text-gray-700 hover:bg-gray-100 border border-gray-200'
+              {/* 2úrovňové přepínače rolí: 4 hlavní kategorie + podkategorie */}
+              <div className="space-y-2">
+                {/* 1. úroveň: 4 hlavní kategorie */}
+                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+                  <button
+                    onClick={() => {
+                      setSelectedGroup('all');
+                      setSelectedRole('all');
+                    }}
+                    className={`px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${selectedGroup === 'all' && selectedRole === 'all'
+                        ? 'bg-[#43382d] text-white shadow-xs'
+                        : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
                       }`}
+                  >
+                    Všechny role ({contacts.length})
+                  </button>
+                  {ROLE_GROUPS.map(group => {
+                    const count = contacts.filter(c => contactMatchesGroup(c, group.id)).length;
+                    const isGroupActive = selectedGroup === group.id;
+                    return (
+                      <button
+                        key={group.id}
+                        onClick={() => {
+                          setSelectedGroup(group.id);
+                          setSelectedRole('all');
+                        }}
+                        className={`px-3.5 py-1.5 rounded-lg font-bold transition whitespace-nowrap flex items-center gap-1.5 ${isGroupActive
+                            ? 'bg-[#cb2f1d] text-white shadow-xs'
+                            : 'bg-[#faf6f2] text-[#43382d] hover:bg-[#f2e8df] border border-[#eaddd3]'
+                          }`}
+                      >
+                        <span>{group.label}</span>
+                        <span
+                          className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${isGroupActive ? 'bg-white/20 text-white' : 'bg-white text-gray-700 border border-[#eaddd3]'
+                            }`}
+                        >
+                          {count}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {/* 2. úroveň: Podkategorie vybrané skupiny */}
+                {selectedGroup !== 'all' && (
+                  <div className="flex items-center gap-1.5 overflow-x-auto pb-1 pl-1 text-xs">
+                    <span className="text-[11px] font-semibold text-gray-400 mr-1 whitespace-nowrap">
+                      Podkategorie:
+                    </span>
+                    <button
+                      onClick={() => setSelectedRole('all')}
+                      className={`px-2.5 py-1 rounded-md font-bold transition whitespace-nowrap ${selectedRole === 'all'
+                          ? 'bg-[#43382d] text-white'
+                          : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+                        }`}
                     >
-                      <span>{role.shortLabel}</span>
-                      <span className={`text-[10px] px-1.5 py-0.2 rounded-full font-bold ${
-                        isSelected ? 'bg-white/20 text-white' : 'bg-gray-200 text-gray-700'
-                      }`}>
-                        {count}
-                      </span>
+                      Vše v kategorii ({contacts.filter(c => contactMatchesGroup(c, selectedGroup)).length})
                     </button>
-                  );
-                })}
+                    {CANONICAL_ROLES.filter(r => r.group === selectedGroup).map(role => {
+                      const count = contacts.filter(c => contactMatchesRole(c, role.id)).length;
+                      const isSelected = selectedRole === role.id;
+                      return (
+                        <button
+                          key={role.id}
+                          onClick={() => setSelectedRole(role.id)}
+                          className={`px-2.5 py-1 rounded-md font-bold transition whitespace-nowrap flex items-center gap-1.5 border ${isSelected
+                              ? `${role.badgeClass} ring-1 ring-gray-400 shadow-2xs`
+                              : 'bg-white text-gray-700 hover:bg-gray-50 border-gray-200'
+                            }`}
+                        >
+                          <span>{role.shortLabel}</span>
+                          <span className="text-[10px] px-1.5 py-0.2 rounded-full font-bold bg-black/5 text-gray-700">
+                            {count}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
-              {/* Sekundární filtry: Městská část, Stav, Školení */}
+              {/* Sekundární filtry: Pobočka, SEDO/JUDO, Lokalita, Stav, Školení */}
               <div className="flex flex-wrap items-center gap-3 pt-1 border-t border-gray-100 text-xs text-gray-600">
                 <div className="flex items-center gap-1.5">
                   <Building2 className="w-3.5 h-3.5 text-amber-600" />
@@ -485,6 +589,19 @@ export default function DashboardPage() {
                     <option value="all">Všechny pobočky (B i M)</option>
                     <option value="B">Bořislavka (B)</option>
                     <option value="M">Michelská (M)</option>
+                  </select>
+                </div>
+
+                <div className="flex items-center gap-1.5">
+                  <span className="font-bold text-[#43382d]">SEDO/JUDO:</span>
+                  <select
+                    value={selectedAgeCategory}
+                    onChange={(e) => setSelectedAgeCategory(e.target.value)}
+                    className="bg-gray-50 border border-gray-200 rounded-md px-2 py-1 outline-none text-xs font-semibold text-gray-800"
+                  >
+                    <option value="all">Vše</option>
+                    <option value="SEDO">SEDO</option>
+                    <option value="JUDO">JUDO</option>
                   </select>
                 </div>
 
@@ -558,14 +675,16 @@ export default function DashboardPage() {
             <div className="bg-white rounded-2xl border border-[#eaddd3] shadow-xs overflow-hidden">
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
-                  <thead className="bg-[#faf6f2] text-xs font-bold text-[#43382d] uppercase tracking-wider border-b border-[#eaddd3]">
+                  <thead className="bg-[#faf6f2] text-[11px] font-bold text-[#43382d] uppercase tracking-wider border-b border-[#eaddd3]">
                     <tr>
                       {getTableColumnsForRole(selectedRole as any).map(col => (
-                        <th key={col.key} className="py-3.5 px-4 whitespace-nowrap">
+                        <th key={col.key} className="py-3 px-3 whitespace-nowrap">
                           {col.label}
                         </th>
                       ))}
-                      <th className="py-3.5 px-4 text-right">Akce</th>
+                      <th className="py-3 px-3 text-right whitespace-nowrap sticky right-0 bg-[#faf6f2] shadow-[-6px_0_10px_-6px_rgba(67,56,45,0.12)]">
+                        Profil / Akce
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-gray-100">
@@ -592,9 +711,9 @@ export default function DashboardPage() {
                           >
                             {activeCols.map(col => {
                               return (
-                                <td 
-                                  key={col.key} 
-                                  className={`py-3 px-4 ${col.key === 'status' || col.key === 'mb' ? 'whitespace-nowrap min-w-[110px]' : ''}`}
+                                <td
+                                  key={col.key}
+                                  className={`py-2.5 px-3 ${col.key === 'status' || col.key === 'mb' ? 'whitespace-nowrap' : ''}`}
                                 >
                                   {/* Vykreslení konkrétní buňky podle klíče sloupce */}
                                   {(() => {
@@ -637,16 +756,23 @@ export default function DashboardPage() {
                                       case 'fullName':
                                         return (
                                           <div>
-                                            <div className="font-bold text-[#43382d] flex items-center gap-1.5">
-                                              <span>{c.titleBefore} {c.firstName} {c.lastName} {c.titleAfter}</span>
+                                            <Link
+                                              href={`/profil/${c.id}?coordinator=1`}
+                                              className="font-bold text-[#43382d] hover:text-[#cb2f1d] transition flex items-center gap-1.5"
+                                            >
+                                              <span>
+                                                {[c.titleBefore, c.firstName, c.lastName, c.titleAfter]
+                                                  .filter(Boolean)
+                                                  .join(' ') || c.orgName || '—'}
+                                              </span>
                                               {c.tags && c.tags.length > 0 && (
                                                 <span className="text-[10px] px-1.5 py-0.2 bg-gray-100 text-gray-600 rounded">
                                                   {c.tags[0]}
                                                 </span>
                                               )}
-                                            </div>
+                                            </Link>
                                             {c.notes && (
-                                              <p className="text-xs text-gray-500 line-clamp-1 max-w-xs mt-0.5">
+                                              <p className="text-[11px] text-gray-500 line-clamp-1 max-w-[210px] mt-0.5">
                                                 {c.notes}
                                               </p>
                                             )}
@@ -671,6 +797,33 @@ export default function DashboardPage() {
                                           </span>
                                         );
                                       }
+
+                                      case 'ageCategory': {
+                                        const cat = (c.ageCategory || '').toUpperCase();
+                                        if (!cat) return <span className="text-gray-400 text-xs">—</span>;
+                                        return (
+                                          <span
+                                            className={`inline-flex px-2 py-0.5 rounded-md text-[11px] font-bold border whitespace-nowrap ${cat === 'SEDO'
+                                                ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                                                : cat === 'JUDO'
+                                                  ? 'bg-indigo-50 text-indigo-800 border-indigo-200'
+                                                  : 'bg-gray-100 text-gray-700 border-gray-200'
+                                              }`}
+                                          >
+                                            {cat}
+                                          </span>
+                                        );
+                                      }
+
+                                      case 'targetGroup':
+                                        return c.targetGroup ? (
+                                          <span className="inline-flex px-2 py-0.5 rounded-md text-[11px] font-semibold bg-amber-50 text-amber-900 border border-amber-200 whitespace-nowrap">
+                                            {c.targetGroup}
+                                          </span>
+                                        ) : <span className="text-gray-400">—</span>;
+
+                                      case 'donorThankYouStatus':
+                                        return <span className="text-xs text-gray-700">{c.donorThankYouStatus || '—'}</span>;
 
                                       case 'phone':
                                         return c.phone ? (
@@ -703,9 +856,8 @@ export default function DashboardPage() {
                                       case 'introTrainingStatus': {
                                         const isDone = c.introTrainingStatus?.toLowerCase().includes('ano') || c.training?.completed;
                                         return (
-                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
-                                            isDone ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
-                                          }`}>
+                                          <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${isDone ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : 'bg-amber-50 text-amber-700 border border-amber-200'
+                                            }`}>
                                             <GraduationCap className="w-3 h-3" />
                                             {c.introTrainingStatus || (isDone ? 'Absolvováno' : 'Čeká')}
                                           </span>
@@ -810,15 +962,16 @@ export default function DashboardPage() {
                               );
                             })}
 
-                            {/* Akce */}
-                            <td className="py-3 px-4 text-right">
+                            {/* Akce (vždy viditelné vpravo bez scrollování) */}
+                            <td className="py-2.5 px-3 text-right whitespace-nowrap sticky right-0 bg-white group-hover:bg-[#fdfaf7] shadow-[-6px_0_10px_-6px_rgba(67,56,45,0.12)]">
                               <div className="flex items-center justify-end gap-1">
                                 <Link
                                   href={`/profil/${c.id}?coordinator=1`}
-                                  className="p-1.5 text-amber-700 hover:text-amber-900 hover:bg-amber-50 rounded-lg transition"
-                                  title="Otevřít osobní profil člena v režimu koordinátora"
+                                  className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-amber-800 bg-amber-50 hover:bg-amber-100 border border-amber-200 rounded-lg transition"
+                                  title="Otevřít profil člena a přehled pro Letokruh"
                                 >
-                                  <ExternalLink className="w-4 h-4" />
+                                  <ExternalLink className="w-3.5 h-3.5" />
+                                  <span>Profil</span>
                                 </Link>
                                 <button
                                   onClick={() => {
@@ -826,7 +979,7 @@ export default function DashboardPage() {
                                     setIsContactModalOpen(true);
                                   }}
                                   className="p-1.5 text-gray-500 hover:text-[#cb2f1d] hover:bg-white rounded-lg transition"
-                                  title="Upravit kontakt"
+                                  title="Rychlá úprava kontaktu"
                                 >
                                   <Edit2 className="w-4 h-4" />
                                 </button>

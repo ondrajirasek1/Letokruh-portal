@@ -26,16 +26,19 @@ import {
   Newspaper,
   Handshake,
   MoreHorizontal,
+  Globe,
+  Landmark,
 } from 'lucide-react';
 
 type QuestionnaireRole =
   | 'zajemce'
   | 'prijimajici_osoba'
   | 'organizace'
-  | 'media'
   | 'darce'
   | 'partner'
-  | 'pratele_letokruhu'
+  | 'media'
+  | 'statni_sprava'
+  | 'neziskovky'
   | 'ostatni';
 
 interface RoleOption {
@@ -63,23 +66,30 @@ const ROLE_OPTIONS: RoleOption[] = [
   },
   {
     id: 'organizace',
-    title: 'Jsme organizace / domov pro seniory',
-    badge: 'Organizace',
+    title: 'Jsme přijímající organizace / domov pro seniory',
+    badge: 'Přijímající organizace',
     description: 'Domov pro seniory, škola, spolek či zařízení hledající dobrovolníky.',
     icon: Building2,
   },
   {
+    id: 'neziskovky',
+    title: 'Jsme neziskovka / spolek',
+    badge: 'Neziskovky',
+    description: 'Spolupracující neziskové organizace, spolky, nadace a komunitní projekty.',
+    icon: Globe,
+  },
+  {
     id: 'darce',
     title: 'Chci podpořit Letokruh (dárce)',
-    badge: 'Dárci / podporovatelé',
+    badge: 'Dárci',
     description: 'Finanční či materiální podpora našich dobrovolnických aktivit.',
     icon: Gift,
   },
   {
     id: 'partner',
-    title: 'Chci navázat partnerství',
-    badge: 'Partneři',
-    description: 'Partnerská organizace, komunitní centrum či firemní spolupráce.',
+    title: 'Spolupracující organizace',
+    badge: 'Spolupracující organizace',
+    description: 'Spolupracující subjekt, komunitní centrum či partner.',
     icon: Handshake,
   },
   {
@@ -90,17 +100,17 @@ const ROLE_OPTIONS: RoleOption[] = [
     icon: Newspaper,
   },
   {
-    id: 'pratele_letokruhu',
-    title: 'Mám zájem o akce a Dobroklub',
-    badge: 'Přátelé Letokruhu (účast na akcích)',
-    description: 'Účast na kulturních a společenských setkáních a Dobroklubu.',
-    icon: Sparkles,
+    id: 'statni_sprava',
+    title: 'Státní správa / úřad',
+    badge: 'Státní správa',
+    description: 'Městské části, magistrát, úřady a veřejné instituce.',
+    icon: Landmark,
   },
   {
     id: 'ostatni',
     title: 'Ostatní kontakty',
     badge: 'Ostatní',
-    description: 'Úřady, městské části, dodavatelé či jiná forma kontaktu.',
+    description: 'FR+marketing, Erasmus, dodavatelé či jiná forma kontaktu.',
     icon: MoreHorizontal,
   },
 ];

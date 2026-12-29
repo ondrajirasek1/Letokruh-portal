@@ -3,6 +3,7 @@ import { calculateAge, CanonicalRole } from './roleSchema';
 
 export type ImportFieldKey =
   | 'ignore'
+  | 'titleBefore'
   | 'firstName'
   | 'lastName'
   | 'fullName'
@@ -13,6 +14,7 @@ export type ImportFieldKey =
   | 'combinedContact'
   | 'birthDate'
   | 'age'
+  | 'ageCategory'
   | 'rc'
   | 'street'
   | 'city'
@@ -20,23 +22,44 @@ export type ImportFieldKey =
   | 'zip'
   | 'orgName'
   | 'website'
+  | 'secondaryContact'
   | 'role'
   | 'communicationStatus'
   | 'coordinatorName'
   | 'contractDate'
+  | 'startDate'
+  | 'endDate'
   | 'connectionName'
+  | 'volunteerDistrict'
+  | 'connectionHistory'
+  | 'targetGroup'
+  | 'otherActivities'
   | 'volunteerHours'
   | 'healthCertificateStatus'
   | 'criminalRecordStatus'
   | 'childCertificateStatus'
   | 'introTrainingStatus'
+  | 'verificationCall'
+  | 'supervision'
+  | 'clientInterviewStatus'
+  | 'donorThankYouStatus'
   | 'motivationVolunteering'
   | 'reasonNeedsVolunteer'
+  | 'genderPreference'
+  | 'heardAboutUs'
+  | 'volunteeredBefore'
+  | 'limitations'
+  | 'recommendations'
+  | 'regularity'
+  | 'availabilityTime'
   | 'availabilitySchedule'
   | 'interests'
   | 'education'
   | 'profession'
+  | 'newsletter'
+  | 'dobroklubMemberInterest'
   | 'actionsEvents'
+  | 'grantNotes'
   | 'notes'
   | 'coordinatorNote';
 
@@ -47,11 +70,13 @@ export interface ImportFieldOption {
 
 export const IMPORT_FIELD_OPTIONS: ImportFieldOption[] = [
   { key: 'ignore', label: '— Neimportovat —' },
+  { key: 'titleBefore', label: 'Titul' },
   { key: 'firstName', label: 'Jméno' },
   { key: 'lastName', label: 'Příjmení' },
   { key: 'fullName', label: 'Celé jméno (rozdělí Jméno + Příjmení)' },
-  { key: 'mb', label: 'Pobočka (B/M)' },
-  { key: 'sequenceNumber', label: 'Pořadové číslo' },
+  { key: 'mb', label: 'Pobočka (M/B)' },
+  { key: 'sequenceNumber', label: 'Pořadové číslo (Poř. č.)' },
+  { key: 'ageCategory', label: 'Věková kategorie (SEDO/JUDO)' },
   { key: 'email', label: 'E-mail' },
   { key: 'phone', label: 'Telefon' },
   { key: 'combinedContact', label: 'Telefon / E-mail v jednom sloupci' },
@@ -60,28 +85,49 @@ export const IMPORT_FIELD_OPTIONS: ImportFieldOption[] = [
   { key: 'rc', label: 'Rodné číslo (RČ)' },
   { key: 'street', label: 'Ulice a č.p.' },
   { key: 'city', label: 'Město' },
-  { key: 'district', label: 'Městská část / MČ Praha' },
+  { key: 'district', label: 'Městská část (bydliště)' },
   { key: 'zip', label: 'PSČ' },
   { key: 'orgName', label: 'Organizace / Název' },
   { key: 'website', label: 'Web (www)' },
+  { key: 'secondaryContact', label: 'Další kontaktní osoba' },
   { key: 'role', label: 'Role' },
   { key: 'communicationStatus', label: 'Stav komunikace' },
   { key: 'coordinatorName', label: 'Zpracoval / Koordinátor' },
   { key: 'contractDate', label: 'Podpis smlouvy (datum)' },
-  { key: 'connectionName', label: 'Propojení (jméno klienta)' },
+  { key: 'startDate', label: 'Začátek propojení' },
+  { key: 'endDate', label: 'Konec propojení' },
+  { key: 'connectionName', label: 'Místo dobrovolničení / Propojení (org. / klient)' },
+  { key: 'volunteerDistrict', label: 'Lokalita dobrovolničení (MČ Praha)' },
+  { key: 'connectionHistory', label: 'Historie předešlých propojení' },
+  { key: 'targetGroup', label: 'Cílová skupina' },
+  { key: 'otherActivities', label: 'Oblast / Hlavní činnost / Jiné činnosti (sloučit)' },
   { key: 'volunteerHours', label: 'Dobrovolnické hodiny' },
   { key: 'healthCertificateStatus', label: 'Zdravotní posudek' },
   { key: 'criminalRecordStatus', label: 'Trestní rejstřík' },
   { key: 'childCertificateStatus', label: 'Dětský certifikát' },
   { key: 'introTrainingStatus', label: 'Vstupní školení' },
+  { key: 'verificationCall', label: 'Ověřovací telefonát' },
+  { key: 'supervision', label: 'Supervize' },
+  { key: 'clientInterviewStatus', label: 'Vstupní rozhovor' },
+  { key: 'donorThankYouStatus', label: 'Poděkování / Potvrzení o daru' },
   { key: 'motivationVolunteering', label: 'Motivace' },
   { key: 'reasonNeedsVolunteer', label: 'Důvod poptávky dobrovolníka' },
-  { key: 'availabilitySchedule', label: 'Časové možnosti / Kdy' },
+  { key: 'genderPreference', label: 'Preference pohlaví' },
+  { key: 'heardAboutUs', label: 'Jak se o nás dozvěděl/a' },
+  { key: 'volunteeredBefore', label: 'Dobrovolničil / ještě ne' },
+  { key: 'limitations', label: 'Omezení' },
+  { key: 'recommendations', label: 'Doporučení' },
+  { key: 'regularity', label: 'Pravidelnost' },
+  { key: 'availabilityTime', label: 'Kdy (den a denní doba)' },
+  { key: 'availabilitySchedule', label: 'Časové možnosti' },
   { key: 'interests', label: 'Zájmy / Oblast zájmu' },
   { key: 'education', label: 'Vzdělání' },
   { key: 'profession', label: 'Profese' },
+  { key: 'newsletter', label: 'Newsletter (ano/ne)' },
+  { key: 'dobroklubMemberInterest', label: 'Zájem o Dobroklub (ano/ne)' },
   { key: 'actionsEvents', label: 'Akce' },
-  { key: 'notes', label: 'Poznámka' },
+  { key: 'grantNotes', label: 'Dotace / doplňující poznámky' },
+  { key: 'notes', label: 'Poznámka (sloučit)' },
   { key: 'coordinatorNote', label: 'Poznámka koordinátora' },
 ];
 
@@ -195,8 +241,23 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (!h) return 'ignore';
 
   // Přesné shody mají vždy přednost
-  if (h === 'm/b' || h === 'b/m' || h === 'mb' || h === 'bm' || h === 'pobocka' || h === 'pobocka (b/m)') {
+  if (h === 'titul') return 'titleBefore';
+  if (h === 'm/b' || h === 'b/m' || h === 'mb' || h === 'bm' || h === 'pobocka' || h === 'pobocka (b/m)' || h === 'pobocka (m/b)') {
     return 'mb';
+  }
+  if (
+    h === 'por.c.' ||
+    h === 'por. c.' ||
+    h === 'por.c' ||
+    h === 'por c' ||
+    h === 'poradi' ||
+    h === 'cislo' ||
+    h === 'reg. c.' ||
+    h === 'reg. cislo' ||
+    h === 'ev. c.' ||
+    h === 'ev. cislo'
+  ) {
+    return 'sequenceNumber';
   }
   if (h === 'jmeno' || h === 'krestni jmeno' || h === 'first name' || h === 'firstname') {
     return hasSeparateLastName ? 'firstName' : 'fullName';
@@ -216,12 +277,17 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h === 'psc' || h === 'zip') return 'zip';
   if (h === 'rc' || h === 'rodne cislo') return 'rc';
   if (h === 'vek' || h === 'age') return 'age';
+  if (h === 'sedo/judo' || h === 'judo/sedo' || h === 'vekova kategorie') return 'ageCategory';
   if (h === 'www' || h === 'web' || h === 'website') return 'website';
-  if (h === 'role' || h === 'kategorie') return 'role';
+  if (h === 'role') return 'role';
+  if (h === 'kategorie') return 'targetGroup';
   if (h === 'akce') return 'actionsEvents';
   if (h === 'vzdelani') return 'education';
   if (h === 'profese') return 'profession';
   if (h === 'zajmy') return 'interests';
+  if (h === 'supervize') return 'supervision';
+  if (h === 'newsletter') return 'newsletter';
+  if (h === 'dobroklub') return 'dobroklubMemberInterest';
 
   // Kombinovaný sloupec telefon + e-mail
   if ((h.includes('tel') || h.includes('mobil')) && h.includes('mail')) {
@@ -230,18 +296,38 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
 
   // Specifické dvouslovné / víceslovné názvy z tabulek Letokruhu
   if (h.includes('m/b') || h.includes('b/m') || h.includes('pobock')) return 'mb';
-  if (h.includes('poradove') || h === 'cislo' || h === 'por. cislo' || h === 'evidencni cislo') return 'sequenceNumber';
+  if (
+    h.includes('poradove') ||
+    h.includes('por.c') ||
+    h.includes('por. c') ||
+    h.includes('registracni cislo') ||
+    h.includes('evidencni cislo')
+  ) {
+    return 'sequenceNumber';
+  }
+  if (h.includes('vekova kategorie') || h.includes('sedo/judo') || h.includes('judo/sedo') || h.includes('sedo') && h.includes('judo')) {
+    return 'ageCategory';
+  }
   if (h.includes('jmeno') && h.includes('prijmeni')) return 'fullName';
   if (h.includes('prijmeni')) return 'lastName';
   if (h.includes('jmeno') && !h.includes('koordinator') && !h.includes('propojeni')) {
     return hasSeparateLastName ? 'firstName' : 'fullName';
   }
+  if (h.includes('overovaci telefonat') || h.includes('overovaci tel')) return 'verificationCall';
   if (h.includes('e-mail') || h.includes('email') || h.includes('mail')) return 'email';
   if (h.includes('telefon') || h.includes('mobil')) return 'phone';
   if (h.includes('datum nar') || h.includes('narozen')) return 'birthDate';
   if (h.includes('rodne cislo')) return 'rc';
+  if (h.includes('dalsi kontaktni')) return 'secondaryContact';
   if (h.includes('ulice') || h.includes('adresa')) return 'street';
-  if (h.includes('mestska cast') || h.includes('misto dobrovolniceni') || h.includes('mc praha') || h.includes('obvod')) return 'district';
+  if (h.includes('historie') && (h.includes('propojeni') || h.includes('mist'))) return 'connectionHistory';
+  if (h.includes('lokalita') || (h.includes('mc') && h.includes('praha')) || h.includes('misto dobrovolniceni - mc')) {
+    return 'volunteerDistrict';
+  }
+  if (h.includes('misto cinnosti') || h.includes('misto dobrovolniceni') || h.includes('propojeni') && !h.includes('zacatek') && !h.includes('konec')) {
+    return 'connectionName';
+  }
+  if (h.includes('mestska cast') || h.includes('obvod')) return 'district';
   if (h.includes('mesto') || h.includes('obec')) return 'city';
   if (h.includes('psc')) return 'zip';
   if (h.includes('organizac') || h.includes('nazev') || h.includes('firma') || h.includes('domov')) return 'orgName';
@@ -249,20 +335,43 @@ function matchSingleHeader(rawHeader: string, hasSeparateLastName: boolean): Imp
   if (h.includes('poznamka koordinator')) return 'coordinatorNote';
   if (h.includes('poznamk')) return 'notes';
   if (h.includes('zpracoval') || h.includes('koordinator') || h.includes('vyridil')) return 'coordinatorName';
-  if (h.includes('stav komunikace') || h.includes('aktualni stav')) return 'communicationStatus';
+  if (h.includes('stav komunikace') || h.includes('aktualni stav') || h === 'stav') return 'communicationStatus';
   if (h.includes('zdravotni posudek') || h.includes('posudek')) return 'healthCertificateStatus';
   if (h.includes('trestni rejstrik') || h.includes('rejstrik')) return 'criminalRecordStatus';
   if (h.includes('detsky certifikat')) return 'childCertificateStatus';
   if (h.includes('vstupni skoleni') || h.includes('skoleni')) return 'introTrainingStatus';
+  if (h.includes('supervize')) return 'supervision';
+  if (h.includes('vstupni rozhovor')) return 'clientInterviewStatus';
+  if (h.includes('podekovani') || h.includes('potvrzeni o daru')) return 'donorThankYouStatus';
   if (h.includes('smlouv')) return 'contractDate';
-  if (h.includes('propojeni')) return 'connectionName';
+  if (h.includes('zacatek')) return 'startDate';
+  if (h.includes('konec') || h.includes('ukonceni')) return 'endDate';
+  if (h.includes('cilova skupina')) return 'targetGroup';
+  if (
+    h.includes('jine cinnosti') ||
+    h.includes('jine moznosti') ||
+    h.includes('hlavni cinnost') ||
+    (h.includes('oblast') && !h.includes('zajmu'))
+  ) {
+    return 'otherActivities';
+  }
   if (h.includes('hodin') || h === 'hod' || h === 'hod.' || h.includes('odpracovan')) return 'volunteerHours';
   if (h.includes('motivace') || h.includes('proc chce dobrovolnicit')) return 'motivationVolunteering';
   if (h.includes('duvod') || h.includes('proc chce dobrovolnika')) return 'reasonNeedsVolunteer';
-  if (h.includes('casove moznosti') || h.startsWith('kdy')) return 'availabilitySchedule';
+  if (h.includes('preference pohlavi') || h.includes('pohlavi')) return 'genderPreference';
+  if (h.includes('dozvedel')) return 'heardAboutUs';
+  if (h.includes('dobrovolnicil')) return 'volunteeredBefore';
+  if (h.includes('omezeni')) return 'limitations';
+  if (h.includes('doporuceni')) return 'recommendations';
+  if (h.includes('pravidelnost')) return 'regularity';
+  if (h.includes('den a denni doba') || (h.startsWith('kdy') && !h.includes('smlouv'))) return 'availabilityTime';
+  if (h.includes('casove moznosti') || h.includes('casovy rozsah')) return 'availabilitySchedule';
   if (h.includes('oblast zajmu') || h.includes('zajmy')) return 'interests';
   if (h.includes('vzdelani')) return 'education';
   if (h.includes('profese')) return 'profession';
+  if (h.includes('newsletter')) return 'newsletter';
+  if (h.includes('dobroklub')) return 'dobroklubMemberInterest';
+  if (h.includes('dotac')) return 'grantNotes';
   if (h.includes('role')) return 'role';
 
   return 'ignore';
@@ -311,8 +420,8 @@ export function autoMapHeaders(headerRow: string[]): Record<number, ImportFieldK
     const matched = matchSingleHeader(rawHeader, hasSeparateLastName);
     if (matched === 'ignore') {
       mapping[idx] = 'ignore';
-    } else if (matched === 'notes') {
-      mapping[idx] = 'notes';
+    } else if (matched === 'notes' || matched === 'otherActivities' || matched === 'volunteerHours') {
+      mapping[idx] = matched;
     } else if (!usedKeys.has(matched)) {
       mapping[idx] = matched;
       usedKeys.add(matched);
@@ -335,8 +444,10 @@ function parseRoleCell(rawRole: string): ContactRole[] {
 
   if (r.includes('prijimajici') || r.includes('senior') || r.includes('klient')) detected.push('prijimajici_osoba');
   if (r.includes('media') || r.includes('novin')) detected.push('media');
+  if (r.includes('statni') || r.includes('urad') || r.includes('magistrat') || r.includes('sprava')) detected.push('statni_sprava');
   if (r.includes('darc') || r.includes('darce')) detected.push('darce');
-  if (r.includes('partn')) detected.push('partner');
+  if (r.includes('partn') || r.includes('spoluprac')) detected.push('partner');
+  if (r.includes('nezisk') || r.includes('nno')) detected.push('neziskovky');
   if (r.includes('organizac')) detected.push('organizace');
   if (r.includes('pratel') || r.includes('akce')) detected.push('pratele_letokruhu');
   if (r.includes('ostatni')) detected.push('ostatni');
@@ -350,10 +461,23 @@ export function getDefaultStatusForRole(role: ContactRole): ContactStatus {
   return 'aktivni';
 }
 
-function splitFullName(raw: string): { firstName: string; lastName: string; titleBefore?: string; age?: number } {
+function splitFullName(raw: string): {
+  firstName: string;
+  lastName: string;
+  titleBefore?: string;
+  age?: number;
+  ageCategory?: string;
+} {
   let text = raw.trim();
   let titleBefore: string | undefined;
   let age: number | undefined;
+  let ageCategory: string | undefined;
+
+  const catMatch = text.match(/\b(SEDO|JUDO)\b/i);
+  if (catMatch) {
+    ageCategory = catMatch[1].toUpperCase();
+    text = text.replace(/\(\s*(SEDO|JUDO)\s*\)/gi, '').replace(/\b(SEDO|JUDO)\b/gi, '').trim();
+  }
 
   const ageMatch = text.match(/\((\d{1,2})\s*(?:let|roku|!)?\)/i);
   if (ageMatch) {
@@ -368,13 +492,14 @@ function splitFullName(raw: string): { firstName: string; lastName: string; titl
   }
 
   const parts = text.split(/\s+/).filter(Boolean);
-  if (parts.length === 0) return { firstName: '', lastName: '', titleBefore, age };
-  if (parts.length === 1) return { firstName: parts[0], lastName: '', titleBefore, age };
+  if (parts.length === 0) return { firstName: '', lastName: '', titleBefore, age, ageCategory };
+  if (parts.length === 1) return { firstName: parts[0], lastName: '', titleBefore, age, ageCategory };
   return {
     firstName: parts[0],
     lastName: parts.slice(1).join(' '),
     titleBefore,
     age,
+    ageCategory,
   };
 }
 
@@ -441,6 +566,7 @@ export function buildContactsFromCsv({
     let lastName = '';
     let titleBefore: string | undefined;
     let age: number | undefined;
+    let ageCategory: string | undefined;
     let email = '';
     let phone = '';
     let mb: string | undefined;
@@ -453,25 +579,48 @@ export function buildContactsFromCsv({
     let zip: string | undefined;
     let orgName = '';
     let website: string | undefined;
+    let secondaryContact: string | undefined;
     let rawRoleCell = '';
     let communicationStatus: string | undefined;
     let coordinatorName: string | undefined;
     let contractDate: string | undefined;
+    let startDate: string | undefined;
+    let endDate: string | undefined;
     let connectionName: string | undefined;
+    let volunteerDistrict: string | undefined;
+    let connectionHistory: string | undefined;
+    let targetGroup: string | undefined;
+    const otherActivitiesParts: string[] = [];
     let volunteerHours: number | undefined;
     let healthCertificateStatus: string | undefined;
     let criminalRecordStatus: string | undefined;
     let childCertificateStatus: string | undefined;
     let introTrainingStatus: string | undefined;
+    let verificationCall: string | undefined;
+    let supervision: string | undefined;
+    let clientInterviewStatus: string | undefined;
+    let donorThankYouStatus: string | undefined;
     let motivationVolunteering: string | undefined;
     let reasonNeedsVolunteer: string | undefined;
+    let genderPreference: string | undefined;
+    let heardAboutUs: string | undefined;
+    let volunteeredBefore: string | undefined;
+    let limitations: string | undefined;
+    let recommendations: string | undefined;
+    let regularity: string | undefined;
+    let availabilityTime: string | undefined;
     let availabilitySchedule: string | undefined;
     let interests: string | undefined;
     let education: string | undefined;
     let profession: string | undefined;
+    let newsletter: boolean | undefined;
+    let dobroklubMemberInterest: boolean | undefined;
     let actionsEvents: string | undefined;
+    let grantNotes: string | undefined;
     let coordinatorNote: string | undefined;
     const noteParts: string[] = [];
+
+    const headerRow = rows[headerRowIndex] || [];
 
     for (const [colIdxStr, fieldKey] of Object.entries(columnMap)) {
       if (fieldKey === 'ignore') continue;
@@ -480,6 +629,9 @@ export function buildContactsFromCsv({
       if (!val) continue;
 
       switch (fieldKey) {
+        case 'titleBefore':
+          titleBefore = val;
+          break;
         case 'firstName':
           firstName = val;
           break;
@@ -490,8 +642,9 @@ export function buildContactsFromCsv({
           const parsed = splitFullName(val);
           if (!firstName) firstName = parsed.firstName;
           if (!lastName) lastName = parsed.lastName;
-          if (parsed.titleBefore) titleBefore = parsed.titleBefore;
+          if (parsed.titleBefore && !titleBefore) titleBefore = parsed.titleBefore;
           if (parsed.age && !age) age = parsed.age;
+          if (parsed.ageCategory && !ageCategory) ageCategory = parsed.ageCategory;
           break;
         }
         case 'mb':
@@ -500,6 +653,13 @@ export function buildContactsFromCsv({
         case 'sequenceNumber':
           sequenceNumber = val;
           break;
+        case 'ageCategory': {
+          const norm = normalizeText(val);
+          if (norm.includes('sedo')) ageCategory = 'SEDO';
+          else if (norm.includes('judo')) ageCategory = 'JUDO';
+          else ageCategory = val.toUpperCase();
+          break;
+        }
         case 'email':
           email = val;
           break;
@@ -541,6 +701,9 @@ export function buildContactsFromCsv({
         case 'website':
           website = val;
           break;
+        case 'secondaryContact':
+          secondaryContact = val;
+          break;
         case 'role':
           rawRoleCell = val;
           break;
@@ -553,9 +716,29 @@ export function buildContactsFromCsv({
         case 'contractDate':
           contractDate = val;
           break;
+        case 'startDate':
+          startDate = val;
+          break;
+        case 'endDate':
+          endDate = val;
+          break;
         case 'connectionName':
           connectionName = val;
           break;
+        case 'volunteerDistrict':
+          volunteerDistrict = val;
+          break;
+        case 'connectionHistory':
+          connectionHistory = val;
+          break;
+        case 'targetGroup':
+          targetGroup = val;
+          break;
+        case 'otherActivities': {
+          const colTitle = (headerRow[colIdx] || '').trim();
+          otherActivitiesParts.push(colTitle ? `${colTitle}: ${val}` : val);
+          break;
+        }
         case 'volunteerHours': {
           const parsedHours = parseHoursValue(val);
           if (parsedHours !== undefined) {
@@ -575,11 +758,44 @@ export function buildContactsFromCsv({
         case 'introTrainingStatus':
           introTrainingStatus = val;
           break;
+        case 'verificationCall':
+          verificationCall = val;
+          break;
+        case 'supervision':
+          supervision = val;
+          break;
+        case 'clientInterviewStatus':
+          clientInterviewStatus = val;
+          break;
+        case 'donorThankYouStatus':
+          donorThankYouStatus = val;
+          break;
         case 'motivationVolunteering':
           motivationVolunteering = val;
           break;
         case 'reasonNeedsVolunteer':
           reasonNeedsVolunteer = val;
+          break;
+        case 'genderPreference':
+          genderPreference = val;
+          break;
+        case 'heardAboutUs':
+          heardAboutUs = val;
+          break;
+        case 'volunteeredBefore':
+          volunteeredBefore = val;
+          break;
+        case 'limitations':
+          limitations = val;
+          break;
+        case 'recommendations':
+          recommendations = val;
+          break;
+        case 'regularity':
+          regularity = val;
+          break;
+        case 'availabilityTime':
+          availabilityTime = val;
           break;
         case 'availabilitySchedule':
           availabilitySchedule = val;
@@ -593,8 +809,21 @@ export function buildContactsFromCsv({
         case 'profession':
           profession = val;
           break;
+        case 'newsletter': {
+          const n = normalizeText(val);
+          newsletter = n.startsWith('ano') || n === 'true' || n === '1' || n === 'yes' || n === 'x';
+          break;
+        }
+        case 'dobroklubMemberInterest': {
+          const n = normalizeText(val);
+          dobroklubMemberInterest = n.startsWith('ano') || n === 'true' || n === '1' || n === 'yes' || n === 'x';
+          break;
+        }
         case 'actionsEvents':
           actionsEvents = val;
+          break;
+        case 'grantNotes':
+          grantNotes = val;
           break;
         case 'coordinatorNote':
           coordinatorNote = val;
@@ -604,6 +833,8 @@ export function buildContactsFromCsv({
           break;
       }
     }
+
+    const otherActivities = otherActivitiesParts.join(' | ') || undefined;
 
     // Přeskočíme řádek, pokud nemá žádný identifikační údaj (jméno, příjmení, organizaci, e-mail, telefon ani pořadové číslo)
     if (!firstName && !lastName && !orgName && !email && !phone && !sequenceNumber) {
@@ -650,6 +881,7 @@ export function buildContactsFromCsv({
       updatedAt: nowIso,
       ...(titleBefore ? { titleBefore } : {}),
       ...(age !== undefined ? { age } : {}),
+      ...(ageCategory ? { ageCategory } : {}),
       ...(birthDate ? { birthDate } : {}),
       ...(rc ? { rc } : {}),
       ...(sequenceNumber ? { sequenceNumber } : {}),
@@ -658,24 +890,44 @@ export function buildContactsFromCsv({
       ...(zip ? { zip } : {}),
       ...(orgName ? { orgName } : {}),
       ...(website ? { website } : {}),
+      ...(secondaryContact ? { secondaryContact } : {}),
       ...(coordinatorName ? { coordinatorName } : {}),
       ...(communicationStatus ? { communicationStatus } : {}),
       ...(healthCertificateStatus ? { healthCertificateStatus } : {}),
       ...(criminalRecordStatus ? { criminalRecordStatus } : {}),
       ...(childCertificateStatus ? { childCertificateStatus } : {}),
       ...(introTrainingStatus ? { introTrainingStatus } : {}),
+      ...(verificationCall ? { verificationCall } : {}),
+      ...(supervision ? { supervision } : {}),
+      ...(clientInterviewStatus ? { clientInterviewStatus } : {}),
+      ...(donorThankYouStatus ? { donorThankYouStatus } : {}),
       ...(contractDate ? { contractDate } : {}),
+      ...(startDate ? { startDate } : {}),
+      ...(endDate ? { endDate } : {}),
       ...(connectionName ? { connectionName } : {}),
+      ...(connectionHistory ? { connectionHistory } : {}),
+      ...(targetGroup ? { targetGroup } : {}),
+      ...(otherActivities ? { otherActivities } : {}),
       ...(volunteerHours !== undefined ? { volunteerHours } : {}),
       ...(motivationVolunteering ? { motivationVolunteering } : {}),
       ...(reasonNeedsVolunteer ? { reasonNeedsVolunteer } : {}),
+      ...(genderPreference ? { genderPreference } : {}),
+      ...(heardAboutUs ? { heardAboutUs } : {}),
+      ...(volunteeredBefore ? { volunteeredBefore } : {}),
+      ...(limitations ? { limitations } : {}),
+      ...(recommendations ? { recommendations } : {}),
+      ...(regularity ? { regularity } : {}),
+      ...(availabilityTime ? { availabilityTime } : {}),
       ...(availabilitySchedule ? { availabilitySchedule } : {}),
       ...(interests ? { interests } : {}),
       ...(education ? { education } : {}),
       ...(profession ? { profession } : {}),
+      ...(newsletter !== undefined ? { newsletter } : {}),
+      ...(dobroklubMemberInterest !== undefined ? { dobroklubMemberInterest } : {}),
       ...(actionsEvents ? { actionsEvents } : {}),
+      ...(grantNotes ? { grantNotes } : {}),
       ...(coordinatorNote ? { coordinatorNote } : {}),
-      ...(district ? { volunteerDistrict: district } : {}),
+      ...(volunteerDistrict || district ? { volunteerDistrict: volunteerDistrict || district } : {}),
     };
 
     contacts.push(contact);
@@ -741,24 +993,42 @@ export interface MatchUpdateResult {
 }
 
 const SUPPLEMENTARY_FIELD_META: { key: keyof Contact; label: string }[] = [
-  { key: 'connectionName', label: 'Propojení' },
-  { key: 'volunteerDistrict', label: 'Místo dobrovolničení' },
+  { key: 'ageCategory', label: 'Věková kategorie (SEDO/JUDO)' },
+  { key: 'connectionName', label: 'Místo dobrovolničení / Propojení' },
+  { key: 'volunteerDistrict', label: 'Lokalita dobrovolničení (MČ Praha)' },
+  { key: 'connectionHistory', label: 'Historie předešlých propojení' },
+  { key: 'targetGroup', label: 'Cílová skupina' },
+  { key: 'otherActivities', label: 'Jiné činnosti – možnosti' },
   { key: 'district', label: 'Městská část' },
   { key: 'contractDate', label: 'Podpis smlouvy' },
+  { key: 'startDate', label: 'Začátek propojení' },
+  { key: 'endDate', label: 'Konec propojení' },
   { key: 'introTrainingStatus', label: 'Vstupní školení' },
+  { key: 'verificationCall', label: 'Ověřovací telefonát' },
+  { key: 'supervision', label: 'Supervize' },
   { key: 'healthCertificateStatus', label: 'Zdravotní posudek' },
   { key: 'criminalRecordStatus', label: 'Trestní rejstřík' },
   { key: 'childCertificateStatus', label: 'Dětský certifikát' },
+  { key: 'clientInterviewStatus', label: 'Vstupní rozhovor' },
+  { key: 'donorThankYouStatus', label: 'Poděkování / Potvrzení o daru' },
   { key: 'communicationStatus', label: 'Stav komunikace' },
   { key: 'coordinatorName', label: 'Koordinátor' },
   { key: 'coordinatorNote', label: 'Poznámka koordinátora' },
   { key: 'actionsEvents', label: 'Akce' },
+  { key: 'grantNotes', label: 'Dotace / poznámky' },
   { key: 'motivationVolunteering', label: 'Motivace' },
   { key: 'reasonNeedsVolunteer', label: 'Důvod poptávky' },
+  { key: 'genderPreference', label: 'Preference pohlaví' },
+  { key: 'heardAboutUs', label: 'Jak se o nás dozvěděl/a' },
+  { key: 'limitations', label: 'Omezení' },
+  { key: 'recommendations', label: 'Doporučení' },
+  { key: 'regularity', label: 'Pravidelnost' },
+  { key: 'availabilityTime', label: 'Kdy (den a denní doba)' },
   { key: 'availabilitySchedule', label: 'Časové možnosti' },
   { key: 'interests', label: 'Zájmy' },
   { key: 'education', label: 'Vzdělání' },
   { key: 'profession', label: 'Profese' },
+  { key: 'secondaryContact', label: 'Další kontaktní osoba' },
   { key: 'mb', label: 'Pobočka' },
   { key: 'city', label: 'Město' },
   { key: 'street', label: 'Ulice' },
